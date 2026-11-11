@@ -129,8 +129,8 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 
 dotnet_naming_rule.async_methods_suffix.symbols = async_methods
 dotnet_naming_rule.async_methods_suffix.style = async_suffix
-# A suggestion, not an error: Wolverine handlers must be named Handle, controller actions take the
-# route's name, and tests use Method_Scenario_Expectation — none of them carry the suffix.
+# A suggestion, not an error: message handlers must be named Handle, controller actions take the
+# route's name, and tests use Method_Scenario_Expectation, and none of them carry the suffix.
 dotnet_naming_rule.async_methods_suffix.severity = suggestion
 dotnet_naming_symbols.async_methods.applicable_kinds = method
 dotnet_naming_symbols.async_methods.required_modifiers = async

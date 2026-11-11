@@ -63,7 +63,7 @@ public sealed class GoDaddyDomainNameTests
     public void TryParse_TotalLength_IsBoundedAtTwoHundredFiftyThree()
     {
         var label = new string('a', 60);
-        var tooLong = string.Join('.', label, label, label, label, "com");
+        var tooLong = string.Join('.', label, label, label, label, label, "com");
 
         Assert.Null(GoDaddyDomainName.TryParse(tooLong));
     }
