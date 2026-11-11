@@ -1,0 +1,248 @@
+using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Registrar;
+using Hostpanel.Sdk.Plugins.Results;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
+
+/// <summary>
+/// The GoDaddy domain registrar plugin: the entry point named in <c>plugin.json</c>. It implements the domain
+/// operations of <see cref="IRegistrarOperationsPlugin"/> and hands each one to the class that owns it. It is the one
+/// place that composes the Infrastructure client, since the host builds the plugin from its configuration and its
+/// transport.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One plugin serves one GoDaddy account, which arrives in every call as a <see cref="RegistrarConnection"/>; the
+/// plugin keeps no state between calls. A refusal, a domain the account does not hold and an operation GoDaddy
+/// lacks are outcomes. The plugin throws only when it does not know what happened. The key, the secret, the
+/// authorization code, the contact and GoDaddy's own sentences never reach a result, a log line or an
+/// exception message.
+/// </para>
+/// <para>
+/// GoDaddy's Domains API has no e-mail forwarding, no DNS management switch and no WHOIS lookup, so the optional
+/// interfaces for those are not implemented and the manifest does not declare their capabilities.
+/// </para>
+/// </remarks>
+public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOperationsPlugin
+{
+    /// <summary>The plugin id as declared in plugin.json.</summary>
+    public const string PluginId = "godaddy";
+
+    /// <summary>The operations that sell a domain.</summary>
+    private readonly GoDaddyOrderOperations _orders;
+
+    /// <summary>The operations that change or read the settings of a domain.</summary>
+    private readonly GoDaddySettingsOperations _settings;
+
+    /// <summary>The DNS operations.</summary>
+    private readonly GoDaddyDnsOperations _dns;
+
+    /// <summary>The operation about the account.</summary>
+    private readonly GoDaddyAccountOperations _account;
+
+    /// <summary>Initializes the plugin; the host builds it from its configuration and its transport.</summary>
+    /// <param name="configuration">Composed configuration carrying the plugin settings.</param>
+    /// <param name="logger">Structured logger, also used by the API client.</param>
+    /// <param name="transport">The host's transport, the only way the plugin reaches GoDaddy.</param>
+    public GoDaddyRegistrarPlugin(
+        IConfiguration configuration,
+        ILogger<GoDaddyRegistrarPlugin> logger,
+        IPanelTransport transport)
+        : this(configuration, logger, transport, GoDaddyLimits.ResponseDeadline, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Initializes the plugin with the deadline and the clock chosen by the caller.</summary>
+    /// <param name="configuration">Composed configuration carrying the plugin settings.</param>
+    /// <param name="logger">Structured logger, also used by the API client.</param>
+    /// <param name="transport">The host's transport, the only way the plugin reaches GoDaddy.</param>
+    /// <param name="deadline">The longest a whole call may take.</param>
+    /// <param name="time">The clock that stamps the consent.</param>
+    internal GoDaddyRegistrarPlugin(
+        IConfiguration configuration,
+        ILogger<GoDaddyRegistrarPlugin> logger,
+        IPanelTransport transport,
+        TimeSpan deadline,
+        TimeProvider time)
+        : base(PluginId, configuration, logger)
+    {
+        var api = new GoDaddyApiClient(new GoDaddyHttp(transport, deadline), logger);
+        var loader = new GoDaddyDomainLoader(api);
+        _orders = new GoDaddyOrderOperations(api, loader, time);
+        _settings = new GoDaddySettingsOperations(api, loader, time);
+        _dns = new GoDaddyDnsOperations(api, loader);
+        _account = new GoDaddyAccountOperations(api, logger);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarAvailability, RegistrarRefusalReason>> CheckAvailabilityAsync(
+        RegistrarAvailabilityContext context,
+        CancellationToken ct)
+    {
+        return _orders.CheckAvailabilityAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RegisterAsync(
+        RegistrarRegisterContext context,
+        CancellationToken ct)
+    {
+        return _orders.RegisterAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> TransferAsync(
+        RegistrarTransferContext context,
+        CancellationToken ct)
+    {
+        return _orders.TransferAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RenewAsync(
+        RegistrarRenewContext context,
+        CancellationToken ct)
+    {
+        return _orders.RenewAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> CheckDomainActiveAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _orders.CheckDomainActiveAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// GoDaddy's documented Domains API has no call that cancels an incoming transfer, so it is not supported.
+    /// </remarks>
+    public Task<OperationResult<RegistrarRefusalReason>> CancelTransferAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return Task.FromResult(OperationResult<RegistrarRefusalReason>.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> InitiateOutgoingTransferAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _settings.InitiateOutgoingTransferAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarEppCode, RegistrarRefusalReason>> GetEppCodeAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _settings.GetEppCodeAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> SetNameserversAsync(
+        RegistrarNameserversContext context,
+        CancellationToken ct)
+    {
+        return _settings.SetNameserversAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> SetAutoRenewAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
+    {
+        return _settings.SetAutoRenewAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> SetWhoisPrivacyAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
+    {
+        return _settings.SetWhoisPrivacyAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> SetRegistrarLockAsync(
+        RegistrarFlagContext context,
+        CancellationToken ct)
+    {
+        return _settings.SetRegistrarLockAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarContact, RegistrarRefusalReason>> GetContactAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _settings.GetContactAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
+        RegistrarContactContext context,
+        CancellationToken ct)
+    {
+        return _settings.SetContactAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<RegistrarDnsRecord>, RegistrarRefusalReason>> GetDnsRecordsAsync(
+        RegistrarDomainContext context,
+        CancellationToken ct)
+    {
+        return _dns.GetDnsRecordsAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> AddDnsRecordAsync(
+        RegistrarDnsRecordContext context,
+        CancellationToken ct)
+    {
+        return _dns.AddDnsRecordAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> UpdateDnsRecordAsync(
+        RegistrarDnsRecordUpdateContext context,
+        CancellationToken ct)
+    {
+        return _dns.UpdateDnsRecordAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<OperationResult<RegistrarRefusalReason>> DeleteDnsRecordAsync(
+        RegistrarDnsRecordRemovalContext context,
+        CancellationToken ct)
+    {
+        return _dns.DeleteDnsRecordAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// GoDaddy's Domains API has no price list for the top level domains, so it is not supported.
+    /// </remarks>
+    public Task<ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>> GetTldPricingAsync(
+        RegistrarPricingContext context,
+        CancellationToken ct)
+    {
+        return Task.FromResult(ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelConnectionTestResult> TestConnectionAsync(
+        RegistrarTestConnectionContext context,
+        CancellationToken ct)
+    {
+        return _account.TestConnectionAsync(context, ct);
+    }
+}

@@ -1,3 +1,144 @@
 # Hostpanel GoDaddy plugin
 
-A domain registrar plugin for [Hostpanel](https://github.com/innovayse/hostpanel) that sells and manages domains through the GoDaddy Domains API. It is owned and published by Innovayse. The full description arrives with the first feature branch.
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/)
+
+A domain registrar plugin for [Hostpanel](https://github.com/innovayse/hostpanel) that sells and manages domains through the
+GoDaddy Domains API. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that
+references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
+
+- Plugin id: `godaddy`, type `Registrar`, capability `registrarOperations`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.6.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## What it does
+
+One plugin instance serves one GoDaddy account, which arrives with each call as the `RegistrarConnection` the admin saved. The
+plugin keeps no state between calls. The reference of a domain is its name, in lower case, the same on the first call and on every
+repeat.
+
+| Host operation | GoDaddy call | Notes |
+|---|---|---|
+| Check availability | `GET /v1/domains/available` | Asks for the full check. A name is reported available only when GoDaddy says so and says the answer is definitive. |
+| Register | `GET /v1/domains/{domain}`, `GET /v1/domains/agreements`, `POST /v1/domains/purchase` | The account is read first: a domain it holds is answered `AlreadyApplied` with its reference and nothing is bought. The consent carries the agreements listed for the top level domain, the consent address and the time of the plugin's clock. The one contact is sent in all four roles. |
+| Transfer in | the same reads, then `POST /v1/domains/{domain}/transfer` | A domain the account already holds, under way or complete, is `AlreadyApplied`. The period is one year, because the contract carries none. |
+| Renew | `GET /v1/domains/{domain}`, `POST /v1/domains/{domain}/renew` | Idempotent through `CurrentExpiresAt`: when the expiry GoDaddy shows is already at or past that date plus the years, the answer is `AlreadyApplied` and nothing is sent. The answer of GoDaddy carries no expiry, so the order has none; `CheckDomainActive` reads it. |
+| Check an order | `GET /v1/domains/{domain}` | Active ends the polling, a failed or cancelled word is refused, every other word keeps polling. |
+| Prepare an outgoing transfer | `PATCH /v1/domains/{domain}` | Unlocks the domain; one that is not locked is `AlreadyApplied`. |
+| Authorization code | `GET /v1/domains/{domain}` | A domain with no code to show is refused as not transferable. |
+| Nameservers | `PATCH /v1/domains/{domain}` | The same servers, in any order and case, are `AlreadyApplied`. |
+| Auto renewal, lock | `PATCH /v1/domains/{domain}` | A state that is already as wanted is `AlreadyApplied`. |
+| WHOIS privacy | `POST /v1/domains/{domain}/privacy/purchase`, `DELETE /v1/domains/{domain}/privacy` | Switching it on buys it, with the privacy agreements accepted by the consent address. |
+| Read and replace the contact | `GET /v1/domains/{domain}`, `PATCH /v1/domains/{domain}/contacts` | The host holds one contact and every role gets it. The same contact as the registrant is `AlreadyApplied`. |
+| DNS records | `GET`, `PATCH`, `PUT` and `DELETE` on `/v1/domains/{domain}/records` | See below. |
+| Test the connection | `GET /v1/domains?limit=1` | Never throws for a GoDaddy that cannot be reached; a rejected key pair is `AuthenticationFailed`. No version or count is made up. |
+
+All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
+
+### DNS records
+
+GoDaddy edits a zone one set at a time, a set being every record of one type and name, and gives no id to a single record. Each
+change reads the zone, finds the record by type, name and value, and writes the set that results. A record that is already there is
+`AlreadyApplied` on add, a record that is gone is `AlreadyApplied` on delete, and an update whose result is already in the zone is
+`AlreadyApplied`. A record that changes its type or name is added first and then removed, so an interruption never loses it and a
+repeat finishes the move. The record ids of the contract are always empty.
+
+Supported types are A, AAAA, CNAME, MX, TXT and NS. A service record needs a port and a weight the contract has no member for, so it
+is refused when written and left out when the zone is read, together with the types the contract does not know (SOA, CAA).
+
+### Not offered
+
+The plugin offers an operation only when GoDaddy's Domains API has it. These answer `NotSupported`:
+
+- Cancelling an incoming transfer, and the price list of the top level domains. The documented Domains API has no call for either.
+- The optional interfaces for e-mail forwarding, the DNS management switch and the WHOIS lookup are not implemented and the manifest
+  does not declare their capabilities.
+
+Premium domains are not sold: the plugin sends no price consent, so GoDaddy refuses them and the refusal is passed on.
+
+## How a repeat stays safe
+
+- **State first.** Every change reads what the account holds before it sends anything, so a retry after a lost answer finds the work
+  done. A registration or a transfer looks at the account before it orders; a purchase counts only when GoDaddy answers with an order.
+- **Unknown results throw.** Rate limiting (429), a server error (5xx), a missed deadline and an answer that is not GoDaddy's throw, so
+  the host retries. A refusal is an outcome: it is decided from the HTTP status and the structured error code only, never from message
+  text, which can echo what the caller sent. The plugin never retries by itself.
+- **Bounded reads.** A whole call runs under one deadline of 30 seconds, and an answer longer than 4 MiB is not read to the end.
+- **Exact words.** Status words, record types and error codes are matched by exact name against fixed tables; nothing is parsed into an
+  enum.
+
+## Credentials and environments
+
+The settings are the ones the host maps to the connection:
+
+| Setting | Connection member | Meaning |
+|---|---|---|
+| `api_username` | `AccountName` | The key of the GoDaddy API key pair. Stored encrypted. |
+| `api_key` | `ApiKey` | The secret of the same pair. Stored encrypted. |
+| `client_ip` | `ClientIp` | The address recorded with the agreements as the address of the person who accepted them. A registration, a transfer and a privacy purchase refuse without it. |
+| `test_mode` | `TestMode` | Use the OTE test environment. |
+
+The pair goes in the `Authorization: sso-key {key}:{secret}` header and nowhere else. A key or secret with a character outside
+letters, digits, hyphen and underscore is refused before anything is sent.
+
+Production (`https://api.godaddy.com`) and the OTE test environment (`https://api.ote-godaddy.com`) never mix. `GoDaddyConnection`
+picks the address in one place: with the test mode on the address is the OTE host, with it off the production host. A saved address
+is accepted only when it is the plain https address of the host of the same environment; anything else, including the other
+environment's address, is refused and nothing is sent (`AccessDenied`, or `NotConfigured` for the connection test). Use a key pair
+made for the environment you select.
+
+## Assumptions to verify against GoDaddy
+
+The tests run against a fake GoDaddy written from the Domains API documentation, not against the real one. No call has been made
+to GoDaddy. Check these on the OTE environment before the first release:
+
+- The host maps `api_username` to the connection's account name and `api_key` to its API key, and passes `client_ip` and `test_mode`.
+- `GET /v1/domains/{domain}` answers a domain the account does not hold with 404 and the code `NOT_FOUND`, and the records of such a
+  domain are answered the same way. A 404 without that code is treated as not GoDaddy's answer and throws.
+- The error codes `UNAVAILABLE_DOMAIN` and `DUPLICATE_DOMAIN` (a name that cannot be registered), `UNAVAILABLE_TLD`, `INVALID_BODY`
+  (with `fields[].path` naming the rejected field, starting `contact`, `nameServers` or `authCode`), status 401 and 403 for a refused
+  key pair and status 402 for an account that cannot pay.
+- The detail of a domain carries `status`, `expires`, `renewAuto`, `privacy`, `locked`, `nameServers`, `authCode` and
+  `contactRegistrant`. A flag that is left out is read as off.
+- The status words: `ACTIVE`, and the failed or cancelled words `FAILED_PRE_REGISTRATION`, `FAILED_REGISTRATION`,
+  `FAILED_REGISTRATION_FIREHOSE`, `FAILED_SETUP`, `FAILED_TRANSFER_IN`, `FAILED_TRANSFER_IN_BAD_STATUS`,
+  `FAILED_TRANSFER_IN_REGISTRY`, `CANCELLED`, `CANCELLED_HELD`, `CANCELLED_REDEEMABLE` and `CANCELLED_TRANSFER`. Every other word
+  is read as still pending.
+- A registered or transferred domain shows in the account at once, so `CheckDomainActive` does not answer not found for a domain that
+  was just ordered.
+- `GET /v1/domains/agreements?tlds=&privacy=&forTransfer=` lists the agreement keys, and the keys listed with `privacy=true` are the
+  ones the privacy purchase wants.
+- `POST /v1/domains/purchase`, `POST /v1/domains/{domain}/renew` and `POST /v1/domains/{domain}/transfer` answer an `orderId` when
+  they take the order, and the transfer body takes `authCode`, `consent`, the four contacts, `period`, `privacy` and `renewAuto`.
+- `PATCH /v1/domains/{domain}` takes `locked`, `nameServers` and `renewAuto` one at a time and answers a 2xx status.
+  `PATCH /v1/domains/{domain}/contacts` takes the four contacts. `POST /privacy/purchase` takes `consent`, `DELETE /privacy` cancels.
+- The zone: `GET`, `PATCH` (adds), `PUT /records/{type}/{name}` (replaces a set) and `DELETE /records/{type}/{name}` (removes a set)
+  with the body shapes described above, and the apex written as `@`.
+- The contact phone is accepted in the form the host gives it (`+1.5550100`), and the country as an ISO 3166 alpha-2 code.
+- The consent address in `agreedBy` may be an IPv4 or an IPv6 address.
+
+## Development
+
+```bash
+dotnet build -p:NuGetAudit=false
+dotnet test --no-build
+```
+
+The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`.
+
+Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
+
+## Brand assets
+
+The GoDaddy name and logo belong to their owner and are used here only to identify the integration. The logo comes from the
+GoDaddy Inc. newsroom, media resources page (https://aboutus.godaddy.net/newsroom/media-resources/default.aspx, "Our Logo"):
+
+- `src/Innovayse.Hostpanel.Plugins.GoDaddy/assets/icon.svg` is the dark logo file `GD_LOCKUP_RGB_BW.svg`
+  (https://s23.q4cdn.com/406380394/files/images/media_resources/2022/GD_LOCKUP_RGB_BW.svg), complete, with its shapes, style and
+  view box unchanged. Only `role="img"` and a `<title>` were added.
+- `design/godaddy-logo.svg` is the light logo file for dark backgrounds, `GD_LOCKUP_RGB_BW_DARK_BG.svg`
+  (https://s23.q4cdn.com/406380394/files/images/media_resources/2022/GD_LOCKUP_RGB_BW_DARK_BG.svg), unchanged apart from the same
+  role and title.
+- The cover and the screenshots show that light logo on the dark ground it is made for, with clear space around it. Their drawings
+  are made-up interface sketches with made-up data.

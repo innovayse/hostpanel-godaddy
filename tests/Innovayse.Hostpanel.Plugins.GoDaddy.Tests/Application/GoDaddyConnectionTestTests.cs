@@ -1,0 +1,180 @@
+using System.Net;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Application;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Application;
+
+/// <summary>The connection test answers instead of throwing, and says why in the outcome and the log.</summary>
+public sealed class GoDaddyConnectionTestTests
+{
+    /// <summary>A marker that stands for something an exception message might carry and the log must not.</summary>
+    private const string MessageMarker = "MESSAGE-MARKER-9001";
+
+    /// <summary>Builds the context of a test of the harness's account.</summary>
+    /// <param name="harness">The harness.</param>
+    /// <returns>The context.</returns>
+    private static RegistrarTestConnectionContext Test(GoDaddyHarness harness)
+    {
+        return new RegistrarTestConnectionContext(harness.Connection());
+    }
+
+    /// <summary>Builds a plugin over a handler the test scripted.</summary>
+    /// <param name="handler">The handler.</param>
+    /// <param name="logger">The logger the plugin writes to.</param>
+    /// <param name="deadline">The longest a call may take.</param>
+    /// <returns>The plugin.</returns>
+    private static GoDaddyRegistrarPlugin PluginOver(
+        ScriptedHandler handler,
+        RecordingLogger<GoDaddyRegistrarPlugin> logger,
+        TimeSpan deadline)
+    {
+        return new GoDaddyRegistrarPlugin(
+            new ConfigurationBuilder().Build(),
+            logger,
+            new FakeTransport(handler),
+            deadline,
+            new ManualTimeProvider(GoDaddyHarness.Now));
+    }
+
+    /// <summary>A key pair GoDaddy accepts is connected, and the version and the count are not made up.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_GoodKeyPair_IsConnectedWithNoMadeUpFigures()
+    {
+        var harness = new GoDaddyHarness();
+
+        var result = await harness.Plugin.TestConnectionAsync(Test(harness), CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Null(result.Version);
+        Assert.Null(result.AccountCount);
+        Assert.Equal("/v1/domains?limit=1", Assert.Single(harness.Server.Requests).PathAndQuery);
+        Assert.Empty(harness.Server.Changes);
+    }
+
+    /// <summary>A key pair GoDaddy refuses is an authentication failure, logged by status and code.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_WrongSecret_IsAuthenticationFailed()
+    {
+        var harness = new GoDaddyHarness();
+        var context = new RegistrarTestConnectionContext(harness.Connection() with { ApiKey = "wrong-secret" });
+
+        var result = await harness.Plugin.TestConnectionAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
+        var line = Assert.Single(harness.Logger.MessagesAt(LogLevel.Warning));
+        Assert.Contains("ListDomains", line, StringComparison.Ordinal);
+        Assert.Contains("401", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("wrong-secret", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>Rate limiting, a server error and a redirect are an unreachable GoDaddy, never an exception.</summary>
+    /// <param name="status">The HTTP status.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Found)]
+    public async Task TestConnectionAsync_NoUsableAnswer_IsUnreachableAndNeverThrows(HttpStatusCode status)
+    {
+        var harness = new GoDaddyHarness();
+        harness.Server.Interceptor = _ => ScriptedHandler.Reply(status, MessageMarker);
+
+        var result = await harness.Plugin.TestConnectionAsync(Test(harness), CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        Assert.All(
+            harness.Logger.Entries,
+            entry => Assert.DoesNotContain(MessageMarker, entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>A refusal that is neither a rejected key pair nor an outage is unreachable too.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_OtherRefusal_IsUnreachable()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Server.Interceptor = _ =>
+            ScriptedHandler.Reply(HttpStatusCode.BadRequest, "{\"code\":\"INVALID_BODY\"}");
+
+        var result = await harness.Plugin.TestConnectionAsync(Test(harness), CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>A transport failure is unreachable, and only the type of the exception is logged.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_TransportFailure_IsUnreachableAndOnlyTheTypeIsLogged()
+    {
+        var logger = new RecordingLogger<GoDaddyRegistrarPlugin>();
+        var handler = new ScriptedHandler((_, _) => throw new HttpRequestException(MessageMarker));
+        var plugin = PluginOver(handler, logger, TimeSpan.FromSeconds(30));
+
+        var result = await plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        var line = Assert.Single(logger.MessagesAt(LogLevel.Warning));
+        Assert.Contains("HttpRequestException", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(MessageMarker, line, StringComparison.Ordinal);
+    }
+
+    /// <summary>A GoDaddy that does not answer before the deadline is unreachable.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_NoAnswerBeforeTheDeadline_IsUnreachable()
+    {
+        var handler = new ScriptedHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return ScriptedHandler.Reply(HttpStatusCode.OK, "[]");
+        });
+        var plugin = PluginOver(handler, new RecordingLogger<GoDaddyRegistrarPlugin>(), TimeSpan.FromMilliseconds(50));
+
+        var result = await plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
+    /// <summary>A caller that cancels gets a cancellation, which is not the answer the test exists to give.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_CallerCancels_Throws()
+    {
+        var handler = new ScriptedHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return ScriptedHandler.Reply(HttpStatusCode.OK, "[]");
+        });
+        var plugin = PluginOver(handler, new RecordingLogger<GoDaddyRegistrarPlugin>(), TimeSpan.FromSeconds(30));
+        using var source = new CancellationTokenSource();
+        source.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => plugin.TestConnectionAsync(
+                new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
+                source.Token));
+    }
+
+    /// <summary>An account without a key pair or a consent address is not configured, and nothing is sent.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_AccountThatIsNotConfigured_SendsNothing()
+    {
+        var harness = new GoDaddyHarness();
+        var connection = harness.Connection();
+
+        var noKey = await harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(connection with { AccountName = null }),
+            CancellationToken.None);
+        var noAddress = await harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(connection with { ClientIp = " " }),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.NotConfigured, noKey.Outcome);
+        Assert.Equal(PanelConnectionOutcome.NotConfigured, noAddress.Outcome);
+        Assert.Empty(harness.Server.Requests);
+    }
+}
