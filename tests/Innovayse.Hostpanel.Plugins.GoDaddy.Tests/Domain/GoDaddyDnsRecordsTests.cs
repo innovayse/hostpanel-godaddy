@@ -47,8 +47,8 @@ public sealed class GoDaddyDnsRecordsTests
     }
 
     /// <summary>
-    /// A service record, a name that could change the path, an empty value and a mail exchanger without a priority
-    /// are refused.
+    /// A service record, a name that could change the path, an empty value and a mail exchanger without a priority are
+    /// refused before anything is sent.
     /// </summary>
     [Fact]
     public void IsAcceptable_InvalidRecords_AreRefused()

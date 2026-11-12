@@ -84,7 +84,7 @@ public sealed class GoDaddySecretHandlingTests
     [InlineData(0)]
     [InlineData(422)]
     [InlineData(403)]
-    [InlineData(404)]
+    [InlineData(409)]
     public async Task Logs_AfterABusyDay_CarryNoSecretAndNoPersonalData(int status)
     {
         var harness = new GoDaddyHarness();
@@ -92,12 +92,11 @@ public sealed class GoDaddySecretHandlingTests
         if (status != 0)
         {
             var echo = string.Join(' ', PersonalData) + " " + EppCode + " " + GoDaddyHarness.Secret;
-            var code = status == 404 ? "NOT_FOUND" : "INVALID_BODY";
             harness.Server.Interceptor = request => request.Method == HttpMethod.Get
                 ? null
                 : ScriptedHandler.Reply(
                     (HttpStatusCode)status,
-                    "{\"code\":\"" + code + "\",\"message\":\"" + echo + "\"}");
+                    "{\"code\":\"INVALID_BODY\",\"message\":\"" + echo + "\"}");
         }
 
         await RunBusyDayAsync(harness);

@@ -29,15 +29,20 @@ public sealed class GoDaddyContactsTests
         Assert.False(GoDaddyContacts.IsComplete(contact with { Phone = string.Empty }));
         Assert.False(GoDaddyContacts.IsComplete(contact with { Address1 = string.Empty }));
         Assert.False(GoDaddyContacts.IsComplete(contact with { City = string.Empty }));
+        Assert.False(GoDaddyContacts.IsComplete(contact with { State = string.Empty }));
+        Assert.False(GoDaddyContacts.IsComplete(contact with { PostalCode = " " }));
         Assert.False(GoDaddyContacts.IsComplete(contact with { Country = "USA" }));
         Assert.False(GoDaddyContacts.IsComplete(contact with { Country = "U1" }));
     }
 
-    /// <summary>The state and the postal code are not required, because some countries have none.</summary>
+    /// <summary>
+    /// The state and the postal code are required, because the documented address of GoDaddy requires them; the
+    /// optional organization and second street line are not.
+    /// </summary>
     [Fact]
-    public void IsComplete_WithoutStateAndPostalCode_IsTrue()
+    public void IsComplete_WithoutOrganizationAndSecondLine_IsStillTrue()
     {
-        var contact = FakeContacts.Host() with { State = string.Empty, PostalCode = string.Empty };
+        var contact = FakeContacts.Host() with { Organization = null, Address2 = null };
 
         Assert.True(GoDaddyContacts.IsComplete(contact));
     }

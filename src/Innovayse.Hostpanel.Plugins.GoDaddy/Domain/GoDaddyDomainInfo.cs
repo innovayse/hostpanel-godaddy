@@ -27,9 +27,6 @@ internal sealed record GoDaddyDomainInfo(
     string? AuthCode,
     RegistrarContact? Registrant)
 {
-    /// <summary>The mask printed instead of a secret.</summary>
-    private const string Mask = "***";
-
     /// <summary>Prints the record without its authorization code, so the generated ToString never reveals it.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>
     /// <returns>Always true: members are written.</returns>
@@ -42,7 +39,7 @@ internal sealed record GoDaddyDomainInfo(
         builder.Append(", Privacy = ").Append(Privacy);
         builder.Append(", Locked = ").Append(Locked);
         builder.Append(", Nameservers = ").Append(Nameservers.Count);
-        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : Mask);
+        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : GoDaddyMask.Text);
         builder.Append(", Registrant = ").Append(Registrant);
         return true;
     }

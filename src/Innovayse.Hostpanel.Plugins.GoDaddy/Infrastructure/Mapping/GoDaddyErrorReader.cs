@@ -28,9 +28,10 @@ internal static class GoDaddyErrorReader
         var wire = GoDaddyJson.TryRead<GoDaddyErrorWire>(body);
         var code = wire?.Code is { } text && IsCode(text) ? text : null;
         var paths = (wire?.Fields ?? [])
+            .OfType<GoDaddyErrorFieldWire>()
             .Select(field => field.Path)
             .OfType<string>()
-            .Where(path => path.Length is > 0 and <= MaxPathLength)
+            .Where(path => path.Length is >= GoDaddyLimits.MinLength and <= MaxPathLength)
             .Take(MaxPaths)
             .ToList();
         return new GoDaddyError(status, code, paths);
@@ -41,7 +42,7 @@ internal static class GoDaddyErrorReader
     /// <returns>True for 1 to 64 upper case letters, digits and underscores, starting with a letter.</returns>
     private static bool IsCode(string text)
     {
-        return text.Length is >= 1 and <= MaxCodeLength
+        return text.Length is >= GoDaddyLimits.MinLength and <= MaxCodeLength
             && char.IsAsciiLetterUpper(text[0])
             && text.All(IsCodeCharacter);
     }

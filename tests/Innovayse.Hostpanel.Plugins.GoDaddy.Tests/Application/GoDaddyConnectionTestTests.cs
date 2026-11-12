@@ -118,7 +118,7 @@ public sealed class GoDaddyConnectionTestTests
 
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
         var line = Assert.Single(logger.MessagesAt(LogLevel.Warning));
-        Assert.Contains("HttpRequestException", line, StringComparison.Ordinal);
+        Assert.Contains("GoDaddyUnavailableException", line, StringComparison.Ordinal);
         Assert.DoesNotContain(MessageMarker, line, StringComparison.Ordinal);
     }
 
@@ -159,22 +159,38 @@ public sealed class GoDaddyConnectionTestTests
                 source.Token));
     }
 
-    /// <summary>An account without a key pair or a consent address is not configured, and nothing is sent.</summary>
+    /// <summary>An account without a key pair is not configured, and nothing is sent.</summary>
     [Fact]
-    public async Task TestConnectionAsync_AccountThatIsNotConfigured_SendsNothing()
+    public async Task TestConnectionAsync_AccountWithoutAKeyPair_IsNotConfiguredAndSendsNothing()
     {
         var harness = new GoDaddyHarness();
-        var connection = harness.Connection();
 
         var noKey = await harness.Plugin.TestConnectionAsync(
-            new RegistrarTestConnectionContext(connection with { AccountName = null }),
-            CancellationToken.None);
-        var noAddress = await harness.Plugin.TestConnectionAsync(
-            new RegistrarTestConnectionContext(connection with { ClientIp = " " }),
+            new RegistrarTestConnectionContext(harness.Connection() with { AccountName = null }),
             CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.NotConfigured, noKey.Outcome);
-        Assert.Equal(PanelConnectionOutcome.NotConfigured, noAddress.Outcome);
         Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// The test only lists one domain, which records no agreement, so it does not need the consent address: an account
+    /// without one is connected all the same.
+    /// </summary>
+    /// <param name="address">The saved address, or null.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("not an address")]
+    public async Task TestConnectionAsync_AccountWithoutAConsentAddress_IsConnected(string? address)
+    {
+        var harness = new GoDaddyHarness();
+
+        var result = await harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(harness.Connection() with { ClientIp = address }),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Single(harness.Server.Requests);
     }
 }

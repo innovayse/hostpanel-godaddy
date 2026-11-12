@@ -6,9 +6,8 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
 /// <summary>
-/// The plugin wired to a fake GoDaddy exactly as the host wires it, with a clock and a deadline the test chose, and
-/// the connection, domains and contexts the tests need. Nothing here is mocked: the plugin and its client are the real
-/// ones.
+/// The plugin wired to a fake GoDaddy exactly as the host wires it, with a clock and a deadline the test chose, and the
+/// connection, domains and contexts the tests need. Nothing here is mocked: the plugin and its client are real.
 /// </summary>
 internal sealed class GoDaddyHarness
 {

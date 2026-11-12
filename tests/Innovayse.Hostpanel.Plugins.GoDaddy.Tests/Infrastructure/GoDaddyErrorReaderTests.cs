@@ -51,6 +51,18 @@ public sealed class GoDaddyErrorReaderTests
         Assert.Null(GoDaddyErrorReader.Read(HttpStatusCode.BadRequest, CodeBody(65)).Code);
     }
 
+    /// <summary>A field that is the JSON null is left out, instead of failing the reading of the error.</summary>
+    [Fact]
+    public void Read_NullFieldElement_IsLeftOut()
+    {
+        var error = GoDaddyErrorReader.Read(
+            HttpStatusCode.UnprocessableEntity,
+            "{\"code\":\"INVALID_BODY\",\"fields\":[null,{\"path\":\"authCode\"},null]}");
+
+        Assert.Equal("INVALID_BODY", error.Code);
+        Assert.Equal(new[] { "authCode" }, error.FieldPaths);
+    }
+
     /// <summary>A body that is not JSON gives an error with the status only.</summary>
     [Fact]
     public void Read_BodyThatIsNotJson_GivesTheStatusOnly()

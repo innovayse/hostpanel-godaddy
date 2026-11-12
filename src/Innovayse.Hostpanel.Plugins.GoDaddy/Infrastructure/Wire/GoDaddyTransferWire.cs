@@ -1,4 +1,5 @@
 using System.Text;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Wire;
 
@@ -28,7 +29,7 @@ internal sealed record GoDaddyTransferWire(
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Period = ").Append(Period).Append(", AuthCode = ***");
+        builder.Append("Period = ").Append(Period).Append(", AuthCode = ").Append(GoDaddyMask.Text);
         return true;
     }
 }

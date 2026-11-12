@@ -12,9 +12,9 @@ A change is finished when its tests exist and pass. Tests are written with the c
 
 | Folder | Tests | Against |
 |---|---|---|
-| `Domain/` | every rule and value type: names, the connection, failure classification, status words, DNS matching | nothing, pure |
+| `Domain/` | every rule and value type: names, the connection, status words, DNS matching | nothing, pure |
 | `Application/` | the plugin through its public surface, including the `RegistrarContract` checks of the SDK | a fake GoDaddy behind a fake `IPanelTransport` |
-| `Infrastructure/` | the HTTP layer and the client: header, address, limits, deadline, paths, bodies, what a failure reveals | a scripted message handler |
+| `Infrastructure/` | the HTTP layer and the client: header, address, limits, deadline, paths, bodies, the JSON setup, failure classification, what a failure reveals | a scripted message handler |
 | `Architecture/` | the layer rules, and the house rules the compiler does not enforce, read from the source files | the compiled assembly and the sources |
 | root | manifest, listing, release metadata and ownership | the files of the repository, through `Support/RepositoryFiles` |
 

@@ -201,17 +201,23 @@ public sealed class GoDaddyTransferAndRenewalTests
         var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Empty(harness.Server.Changes);
+        Assert.Empty(harness.Server.Requests);
     }
 
-    /// <summary>A renewal GoDaddy cannot pay for is refused with its reason.</summary>
-    [Fact]
-    public async Task RenewAsync_OutOfFunds_IsRefusedWithItsReason()
+    /// <summary>
+    /// A renewal the account cannot pay for is refused with its reason, in the shape the error guide documents: a 422
+    /// with the code of a missing payment profile or of a declined payment.
+    /// </summary>
+    /// <param name="code">The code in the body.</param>
+    [Theory]
+    [InlineData("NO_PAYMENT_PROFILE")]
+    [InlineData("BILLING_DECLINED")]
+    public async Task RenewAsync_OutOfFunds_IsRefusedWithItsReason(string code)
     {
         var harness = new GoDaddyHarness();
         harness.Hold(Name);
         harness.Server.Interceptor = request => request.Method == HttpMethod.Post
-            ? ScriptedHandler.Reply(HttpStatusCode.PaymentRequired, "{\"code\":\"PAYMENT_REQUIRED\"}")
+            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"" + code + "\"}")
             : null;
         var context = new RegistrarRenewContext(harness.Connection(), harness.DomainOf(Name), 1, null);
 
@@ -221,13 +227,73 @@ public sealed class GoDaddyTransferAndRenewalTests
     }
 
     /// <summary>
+    /// Payment required is not documented for a renewal, so the call throws and nothing is reported as refused.
+    /// </summary>
+    [Fact]
+    public async Task RenewAsync_PaymentRequired_Throws()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+        harness.Server.Interceptor = request => request.Method == HttpMethod.Post
+            ? ScriptedHandler.Reply(HttpStatusCode.PaymentRequired, "{\"code\":\"PAYMENT_REQUIRED\"}")
+            : null;
+        var context = new RegistrarRenewContext(harness.Connection(), harness.DomainOf(Name), 1, null);
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => harness.Plugin.RenewAsync(context, CancellationToken.None));
+    }
+
+    /// <summary>A renewal the state of the domain does not allow is refused with the generic reason.</summary>
+    [Fact]
+    public async Task RenewAsync_Conflict_IsRefusedWithTheGenericReason()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+        harness.Server.Interceptor = request => request.Method == HttpMethod.Post
+            ? ScriptedHandler.Reply(HttpStatusCode.Conflict, "{\"code\":\"SOMETHING_ELSE\"}")
+            : null;
+        var context = new RegistrarRenewContext(harness.Connection(), harness.DomainOf(Name), 1, null);
+
+        var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+    }
+
+    /// <summary>A domain that is not open for a transfer, answered with a conflict, is not allowed.</summary>
+    [Fact]
+    public async Task TransferAsync_DomainNotOpenForTransfer_IsTransferNotAllowed()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Server.Interceptor = request => request.Method == HttpMethod.Post
+            ? ScriptedHandler.Reply(HttpStatusCode.Conflict, "{\"code\":\"SOMETHING_ELSE\"}")
+            : null;
+
+        var result = await harness.Plugin.TransferAsync(Transfer(harness), CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.TransferNotAllowed, result.Reason);
+    }
+
+    /// <summary>A transfer without a consent address is refused with the generic reason and nothing is sent.</summary>
+    [Fact]
+    public async Task TransferAsync_NoConsentAddress_IsRefusedWithTheGenericReasonAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Transfer(harness) with { Connection = harness.Connection() with { ClientIp = null } };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
     /// The check on an order says it still polls while the domain is pending, and gives the expiry once active.
     /// </summary>
     [Fact]
     public async Task CheckDomainActiveAsync_PendingThenActive_StopsPollingWhenActive()
     {
         var harness = new GoDaddyHarness();
-        var domain = harness.Hold(Name, held => held.Status = "PENDING_REGISTRATION");
+        var domain = harness.Hold(Name, held => held.Status = "PENDING_SETUP");
 
         var pending = await harness.Plugin.CheckDomainActiveAsync(harness.ContextOf(Name), CancellationToken.None);
         domain.Status = "ACTIVE";

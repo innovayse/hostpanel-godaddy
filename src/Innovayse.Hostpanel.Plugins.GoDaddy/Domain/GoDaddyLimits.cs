@@ -3,6 +3,9 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 /// <summary>The limits the plugin applies itself, so a bad input is refused before anything is sent.</summary>
 internal static class GoDaddyLimits
 {
+    /// <summary>The shortest name, label, credential, error code or field path the plugin accepts.</summary>
+    public const int MinLength = 1;
+
     /// <summary>The fewest years a registration or a renewal may cover.</summary>
     public const int MinYears = 1;
 

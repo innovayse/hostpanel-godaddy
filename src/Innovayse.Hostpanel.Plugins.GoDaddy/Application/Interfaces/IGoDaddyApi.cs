@@ -17,6 +17,12 @@ internal interface IGoDaddyApi
     /// <returns>
     /// The domain, or a failure: not found for a domain the account does not hold.
     /// </returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply<GoDaddyDomainInfo>> GetDomainAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -27,6 +33,12 @@ internal interface IGoDaddyApi
     /// <param name="domain">The domain.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The availability, which is true only when GoDaddy says the answer is definitive.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply<RegistrarAvailability>> CheckAvailabilityAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -39,6 +51,12 @@ internal interface IGoDaddyApi
     /// <param name="forTransfer">Whether the purchase is a transfer in.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The agreement keys.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply<IReadOnlyList<string>>> GetAgreementKeysAsync(
         GoDaddyConnection connection,
         string tld,
@@ -51,6 +69,12 @@ internal interface IGoDaddyApi
     /// <param name="purchase">The registration.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal; a refusal means nothing was bought.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> PurchaseAsync(GoDaddyConnection connection, GoDaddyPurchase purchase, CancellationToken ct);
 
     /// <summary>Renews a domain. The renewal counts only when GoDaddy confirms it with an order.</summary>
@@ -59,6 +83,12 @@ internal interface IGoDaddyApi
     /// <param name="years">The period in years.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal; a refusal means nothing was bought.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> RenewAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -70,6 +100,12 @@ internal interface IGoDaddyApi
     /// <param name="transfer">The transfer.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal; a refusal means nothing was bought.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> TransferInAsync(GoDaddyConnection connection, GoDaddyTransfer transfer, CancellationToken ct);
 
     /// <summary>Changes the lock, the nameservers or the automatic renewal of a domain.</summary>
@@ -78,6 +114,12 @@ internal interface IGoDaddyApi
     /// <param name="change">The change.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> ChangeDomainAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -90,6 +132,12 @@ internal interface IGoDaddyApi
     /// <param name="contact">The contact. Personal data: it goes into the request body only.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> ChangeContactsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -102,6 +150,12 @@ internal interface IGoDaddyApi
     /// <param name="consent">The accepted agreements.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> PurchasePrivacyAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -113,6 +167,12 @@ internal interface IGoDaddyApi
     /// <param name="domain">The domain.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> CancelPrivacyAsync(GoDaddyConnection connection, GoDaddyDomainName domain, CancellationToken ct);
 
     /// <summary>Reads every record of the zone that the plugin can represent.</summary>
@@ -120,6 +180,12 @@ internal interface IGoDaddyApi
     /// <param name="domain">The domain.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The records; service records and other types the contract has no member for are left out.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply<IReadOnlyList<RegistrarDnsRecord>>> GetRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -131,6 +197,12 @@ internal interface IGoDaddyApi
     /// <param name="records">The records to add.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> AddRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -144,6 +216,13 @@ internal interface IGoDaddyApi
     /// <param name="records">The complete new set, at least one record.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The type of <paramref name="like"/> cannot be written.</exception>
     Task<GoDaddyReply> ReplaceRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -157,6 +236,13 @@ internal interface IGoDaddyApi
     /// <param name="like">A record that names the set by its type and name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The type of <paramref name="like"/> cannot be written.</exception>
     Task<GoDaddyReply> DeleteRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -167,5 +253,11 @@ internal interface IGoDaddyApi
     /// <param name="connection">The account.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted when GoDaddy answers, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     Task<GoDaddyReply> ListDomainsAsync(GoDaddyConnection connection, CancellationToken ct);
 }

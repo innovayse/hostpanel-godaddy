@@ -188,6 +188,39 @@ public sealed class GoDaddyRegistrarContractTests
             harness.ContextOf("unknown.example.test"));
     }
 
+    /// <summary>
+    /// Cancelling an incoming transfer is not supported, whatever the domain: the v1 API has no such call, and the v2
+    /// call needs a customer id the connection does not carry. Nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task CancelTransferAsync_AnyDomain_IsNotSupportedAndSendsNothing()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+
+        var result = await harness.Plugin.CancelTransferAsync(harness.ContextOf(Name), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// The price list of the top level domains is not supported: the list of top level domains carries no prices.
+    /// Nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task GetTldPricingAsync_AnyAccount_IsNotSupportedAndSendsNothing()
+    {
+        var harness = new GoDaddyHarness();
+
+        var result = await harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(harness.Connection()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Empty(harness.Server.Requests);
+    }
+
     /// <summary>The connection test answers instead of throwing, for a good key pair and for a wrong secret.</summary>
     [Fact]
     public async Task TestConnectionAsync_GoodAndWrongKeyPair_AnswersInsteadOfThrowing()

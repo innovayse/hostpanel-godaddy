@@ -73,7 +73,7 @@ public sealed class GoDaddyApiClientChangeTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
             () => rig.Client.PurchaseAsync(rig.Connection, purchase, CancellationToken.None));
 
-        Assert.Equal(GoDaddyOperations.Purchase, thrown.Operation);
+        Assert.Contains(GoDaddyOperations.Purchase, thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public sealed class GoDaddyApiClientChangeTests
     [Fact]
     public async Task PurchasePrivacyAsync_AndCancelPrivacyAsync_UseTheirAddresses()
     {
-        var buy = ClientRig.Answering(HttpStatusCode.OK, "{}");
+        var buy = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":8}");
         await buy.Client.PurchasePrivacyAsync(buy.Connection, buy.Domain, Consent, CancellationToken.None);
         var cancel = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
         await cancel.Client.CancelPrivacyAsync(cancel.Connection, cancel.Domain, CancellationToken.None);
@@ -168,6 +168,18 @@ public sealed class GoDaddyApiClientChangeTests
         Assert.Equal("DNRA", (string?)JsonNode.Parse(buy.OnlyRequest().Body)?["consent"]?["agreementKeys"]?[0]);
         Assert.Equal(HttpMethod.Delete, cancel.OnlyRequest().Method);
         Assert.Equal("/v1/domains/example.com/privacy", cancel.OnlyRequest().PathAndQuery);
+    }
+
+    /// <summary>A privacy purchase spends money, so it counts only when GoDaddy answers with an order.</summary>
+    [Fact]
+    public async Task PurchasePrivacyAsync_SuccessWithoutAnOrder_ThrowsBecauseNothingIsConfirmed()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.OK, "{}");
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.PurchasePrivacyAsync(rig.Connection, rig.Domain, Consent, CancellationToken.None));
+
+        Assert.Contains(GoDaddyOperations.PurchasePrivacy, thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Records are added with a patch, as a list of records with their type and name.</summary>

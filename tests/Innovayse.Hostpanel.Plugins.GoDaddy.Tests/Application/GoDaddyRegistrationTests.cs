@@ -132,7 +132,7 @@ public sealed class GoDaddyRegistrationTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => harness.Plugin.RegisterAsync(Register(harness), CancellationToken.None));
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, thrown.Status);
+        Assert.Contains("HTTP 429", thrown.Message, StringComparison.Ordinal);
         Assert.Single(harness.Server.Requests, request => request.PathAndQuery == "/v1/domains/purchase");
     }
 
@@ -157,6 +157,10 @@ public sealed class GoDaddyRegistrationTests
         taken.Server.TakenNames.Add(Name);
         var poor = new GoDaddyHarness();
         poor.Server.OutOfFunds = true;
+        var declined = new GoDaddyHarness();
+        declined.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
+            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"BILLING_DECLINED\"}")
+            : null;
         var rejected = new GoDaddyHarness();
         rejected.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
             ? ScriptedHandler.Reply(
@@ -170,13 +174,31 @@ public sealed class GoDaddyRegistrationTests
 
         var takenResult = await taken.Plugin.RegisterAsync(Register(taken), CancellationToken.None);
         var poorResult = await poor.Plugin.RegisterAsync(Register(poor), CancellationToken.None);
+        var declinedResult = await declined.Plugin.RegisterAsync(Register(declined), CancellationToken.None);
         var rejectedResult = await rejected.Plugin.RegisterAsync(Register(rejected), CancellationToken.None);
         var tldResult = await tld.Plugin.RegisterAsync(Register(tld), CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.DomainUnavailable, takenResult.Reason);
         Assert.Equal(RegistrarRefusalReason.InsufficientFunds, poorResult.Reason);
+        Assert.Equal(RegistrarRefusalReason.InsufficientFunds, declinedResult.Reason);
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, rejectedResult.Reason);
         Assert.Equal(RegistrarRefusalReason.TldNotSupported, tldResult.Reason);
+    }
+
+    /// <summary>
+    /// A refusal with a code the plugin does not know is not reported as a refusal: the purchase throws, so the host
+    /// retries and the state is read again.
+    /// </summary>
+    [Fact]
+    public async Task RegisterAsync_RefusalWithAnUnknownCode_Throws()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
+            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"SOMETHING_NEW\"}")
+            : null;
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => harness.Plugin.RegisterAsync(Register(harness), CancellationToken.None));
     }
 
     /// <summary>An input that can be refused without asking GoDaddy is refused before anything is sent.</summary>
@@ -186,6 +208,8 @@ public sealed class GoDaddyRegistrationTests
         var harness = new GoDaddyHarness();
         var plugin = harness.Plugin;
         var incompleteContact = FakeContacts.Host() with { Email = string.Empty };
+        var noState = FakeContacts.Host() with { State = string.Empty };
+        var noPostalCode = FakeContacts.Host() with { PostalCode = " " };
 
         var badName = await plugin.RegisterAsync(Register(harness, name: "not a domain"), CancellationToken.None);
         var tooShort = await plugin.RegisterAsync(Register(harness, 0), CancellationToken.None);
@@ -197,7 +221,16 @@ public sealed class GoDaddyRegistrationTests
             Register(harness) with { Contact = incompleteContact },
             CancellationToken.None);
 
+        var stateless = await plugin.RegisterAsync(
+            Register(harness) with { Contact = noState },
+            CancellationToken.None);
+        var postless = await plugin.RegisterAsync(
+            Register(harness) with { Contact = noPostalCode },
+            CancellationToken.None);
+
         Assert.Equal(RegistrarRefusalReason.DomainUnavailable, badName.Reason);
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, stateless.Reason);
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, postless.Reason);
         Assert.Equal(RegistrarRefusalReason.Other, tooShort.Reason);
         Assert.Equal(RegistrarRefusalReason.Other, tooLong.Reason);
         Assert.Equal(RegistrarRefusalReason.NameserverInvalid, badServer.Reason);
@@ -205,12 +238,34 @@ public sealed class GoDaddyRegistrationTests
         Assert.Empty(harness.Server.Requests);
     }
 
-    /// <summary>An account without a consent address cannot register, and nothing is sent.</summary>
-    [Fact]
-    public async Task RegisterAsync_NoConsentAddress_IsRefusedForAccess()
+    /// <summary>
+    /// An account without a usable consent address cannot register, and nothing is sent. The reason is the generic one,
+    /// because access is reserved for credentials and the contract has no reason for a missing setting.
+    /// </summary>
+    /// <param name="address">The saved address, or null.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("203.0.113")]
+    [InlineData("not an address")]
+    public async Task RegisterAsync_NoUsableConsentAddress_IsRefusedWithTheGenericReason(string? address)
     {
         var harness = new GoDaddyHarness();
-        var connection = harness.Connection() with { ClientIp = null };
+        var connection = harness.Connection() with { ClientIp = address };
+        var context = Register(harness) with { Connection = connection };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>An account whose key pair is unusable is still refused for access, ahead of the address.</summary>
+    [Fact]
+    public async Task RegisterAsync_NoKeyPair_IsRefusedForAccess()
+    {
+        var harness = new GoDaddyHarness();
+        var connection = harness.Connection() with { AccountName = null, ClientIp = null };
         var context = Register(harness) with { Connection = connection };
 
         var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);

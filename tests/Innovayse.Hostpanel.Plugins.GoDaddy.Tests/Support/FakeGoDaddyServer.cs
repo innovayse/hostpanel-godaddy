@@ -38,7 +38,10 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
     /// <summary>Gets the names a registration is refused for as unavailable.</summary>
     public HashSet<string> TakenNames { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Gets or sets a value that makes every purchase fail for lack of funds.</summary>
+    /// <summary>
+    /// Gets or sets a value that makes every purchase fail for lack of funds, as the error guide documents it: a 422
+    /// with the code of a missing payment profile.
+    /// </summary>
     public bool OutOfFunds { get; set; }
 
     /// <summary>Gets or sets the status word a domain gets when it is registered.</summary>
@@ -97,20 +100,27 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
-        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-        var authorization = request.Headers.Authorization is { } header
-            ? header.Scheme + " " + header.Parameter
-            : string.Empty;
-        var recorded = new RecordedRequest(request.Method, uri.Host, uri.PathAndQuery, authorization, body);
+        var recorded = await RecordedRequest.ReadAsync(request, cancellationToken);
         Requests.Add(recorded);
 
+        // A real handler tells the response which request it answers.
+        var response = Answer(recorded, request.RequestUri ?? throw new InvalidOperationException("No address."));
+        response.RequestMessage ??= request;
+        return response;
+    }
+
+    /// <summary>Answers a request the way the fake GoDaddy does, or the way a test scripted.</summary>
+    /// <param name="recorded">The request as recorded.</param>
+    /// <param name="uri">The address.</param>
+    /// <returns>The response.</returns>
+    private HttpResponseMessage Answer(RecordedRequest recorded, Uri uri)
+    {
         if (Interceptor?.Invoke(recorded) is { } scripted)
         {
             return scripted;
         }
 
-        if (authorization != _authorization)
+        if (recorded.Authorization != _authorization)
         {
             return Error(HttpStatusCode.Unauthorized, "UNABLE_TO_AUTHENTICATE");
         }
@@ -149,6 +159,16 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         return Json(
             status,
             new JsonObject { ["code"] = code, ["message"] = "Something is wrong.", ["fields"] = fields });
+    }
+
+    /// <summary>
+    /// Builds the answer to a domain the account does not hold: a 404. The error guide names no code for it, so the
+    /// body carries none.
+    /// </summary>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage Absent()
+    {
+        return Json(HttpStatusCode.NotFound, new JsonObject { ["message"] = "Nothing is held under that name." });
     }
 
     /// <summary>Builds the empty answer of a change that worked.</summary>
@@ -227,7 +247,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
 
         if (segments.Length < 3 || !_domains.TryGetValue(segments[2], out var domain))
         {
-            return Error(HttpStatusCode.NotFound, "NOT_FOUND");
+            return Absent();
         }
 
         return RouteDomain(request, segments, domain);
@@ -258,7 +278,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
                 return Order();
             case "privacy/purchase" when method == HttpMethod.Post:
                 domain.Privacy = true;
-                return NoContent();
+                return Order();
             case "privacy" when method == HttpMethod.Delete:
                 domain.Privacy = false;
                 return NoContent();
@@ -281,7 +301,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
     {
         if (segments.Length != 6 || segments[3] != "records")
         {
-            return Error(HttpStatusCode.NotFound, "NOT_FOUND");
+            return Absent();
         }
 
         var zone = _zones[name];
@@ -337,7 +357,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         var name = (string?)body["domain"] ?? string.Empty;
         if (OutOfFunds)
         {
-            return Error(HttpStatusCode.PaymentRequired, "PAYMENT_REQUIRED");
+            return Error(HttpStatusCode.UnprocessableEntity, "NO_PAYMENT_PROFILE");
         }
 
         if (_domains.ContainsKey(name))

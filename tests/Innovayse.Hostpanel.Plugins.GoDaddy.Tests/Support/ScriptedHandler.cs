@@ -42,12 +42,11 @@ internal sealed class ScriptedHandler : HttpMessageHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
-        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-        var authorization = request.Headers.Authorization is { } header
-            ? header.Scheme + " " + header.Parameter
-            : string.Empty;
-        Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.PathAndQuery, authorization, body));
-        return await _script(request, cancellationToken);
+        Requests.Add(await RecordedRequest.ReadAsync(request, cancellationToken));
+        var response = await _script(request, cancellationToken);
+
+        // A real handler tells the response which request it answers; a script that names another one is a redirect.
+        response.RequestMessage ??= request;
+        return response;
     }
 }

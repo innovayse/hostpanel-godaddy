@@ -16,16 +16,13 @@ internal sealed record GoDaddyTransfer(
     RegistrarContact Contact,
     GoDaddyConsent Consent)
 {
-    /// <summary>The mask printed instead of a secret.</summary>
-    private const string Mask = "***";
-
     /// <summary>Prints the record without its authorization code, so the generated ToString never reveals it.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Domain = ").Append(Domain);
-        builder.Append(", AuthCode = ").Append(Mask);
+        builder.Append(", AuthCode = ").Append(GoDaddyMask.Text);
         builder.Append(", Privacy = ").Append(Privacy);
         builder.Append(", Contact = ").Append(Contact);
         builder.Append(", Consent = ").Append(Consent);

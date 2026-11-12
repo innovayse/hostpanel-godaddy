@@ -6,7 +6,7 @@
   "author": "Innovayse",
   "description": "Domain registrar through the GoDaddy Domains API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers and DNS records.",
   "type": "Registrar",
-  "category": "Domains / Registrars",
+  "category": "Domain Registrars",
   "color": "#1bdbdb",
   "tags": ["domains", "registrar", "godaddy", "dns"],
   "icon": "assets/icon.svg",

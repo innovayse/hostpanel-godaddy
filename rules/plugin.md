@@ -13,13 +13,14 @@ with a `CHANGELOG.md` entry.
 src/Innovayse.Hostpanel.Plugins.GoDaddy/
   plugin.json                  the manifest the host reads
   assets/icon.svg              the official logo, with a role and a title added
-  Domain/                      pure rules and value types: names, the connection, failures, replies, DNS matching
+  Domain/                      pure rules and value types, with no HTTP: names, the connection, replies, DNS matching,
+                               status words, the operation names
     Enums/                     the enums, with explicit values
   Application/                 the entry point (GoDaddyRegistrarPlugin) and the operations it hands the work to
     Interfaces/                ports: the calls the plugin makes to GoDaddy, as IGoDaddyApi
   Infrastructure/              everything that touches the outside world
-    Configuration/             operation names, paths, query keys
-    Mapping/                   wire shapes to Domain types and back, one place for each mapping
+    Configuration/             paths and query keys
+    Mapping/                   wire shapes to Domain types and back, and an error answer to a failure
     Wire/                      GoDaddy's JSON shapes (*Wire), which never leave Infrastructure
 tests/Innovayse.Hostpanel.Plugins.GoDaddy.Tests/   mirrors src/, plus Architecture/ and Support/
 design/                        the SVG sources of the cover and the screenshots, and the logo they use

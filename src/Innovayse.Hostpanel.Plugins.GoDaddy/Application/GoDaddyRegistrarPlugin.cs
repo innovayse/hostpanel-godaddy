@@ -13,16 +13,15 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 /// <summary>
 /// The GoDaddy domain registrar plugin: the entry point named in <c>plugin.json</c>. It implements the domain
 /// operations of <see cref="IRegistrarOperationsPlugin"/> and hands each one to the class that owns it. It is the one
-/// place that composes the Infrastructure client, since the host builds the plugin from its configuration and its
-/// transport.
+/// place that composes the Infrastructure client, since the host builds the plugin from its configuration and the
+/// transport it passes in.
 /// </summary>
 /// <remarks>
 /// <para>
 /// One plugin serves one GoDaddy account, which arrives in every call as a <see cref="RegistrarConnection"/>; the
-/// plugin keeps no state between calls. A refusal, a domain the account does not hold and an operation GoDaddy
-/// lacks are outcomes. The plugin throws only when it does not know what happened. The key, the secret, the
-/// authorization code, the contact and GoDaddy's own sentences never reach a result, a log line or an
-/// exception message.
+/// plugin keeps no state between calls. A refusal, a domain the account does not hold and an operation GoDaddy lacks
+/// are outcomes. The plugin throws only when it does not know what happened. The key, the secret, the authorization
+/// code, the contact and GoDaddy's own sentences never reach a result, a log line or an exception message.
 /// </para>
 /// <para>
 /// GoDaddy's Domains API has no e-mail forwarding, no DNS management switch and no WHOIS lookup, so the optional
@@ -122,7 +121,10 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
 
     /// <inheritdoc/>
     /// <remarks>
-    /// GoDaddy's documented Domains API has no call that cancels an incoming transfer, so it is not supported.
+    /// The Domains v1 API this plugin calls has no call that cancels an incoming transfer. Domains v2 has one, the post
+    /// to <c>/v2/customers/{customerId}/domains/{domain}/transferInCancel</c>, but it needs the customer id of the
+    /// account (a UUID that is not the shopper number), which the connection the host passes does not carry. So the
+    /// operation is not supported.
     /// </remarks>
     public Task<OperationResult<RegistrarRefusalReason>> CancelTransferAsync(
         RegistrarDomainContext context,

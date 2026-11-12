@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 
 /// <summary>
-/// The one place that decides whether a text can be a host name. A name is checked before it is put into an address,
-/// so a value from the host can never add a path segment, a dot segment or a query to a call.
+/// The one place that decides whether a text can be a host name. A name is checked before it is put into an address, so
+/// a value from the host can never add a path segment, a dot segment or a query to a call.
 /// </summary>
 internal static class GoDaddyHostName
 {
@@ -17,7 +17,7 @@ internal static class GoDaddyHostName
     /// <returns>True for 1 to 63 ASCII letters, digits and hyphens that neither start nor end with a hyphen.</returns>
     public static bool IsLabel(string label)
     {
-        return label.Length is >= 1 and <= GoDaddyLimits.MaxLabelLength
+        return label.Length is >= GoDaddyLimits.MinLength and <= GoDaddyLimits.MaxLabelLength
             && label[0] != '-'
             && label[^1] != '-'
             && label.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
@@ -44,8 +44,8 @@ internal static class GoDaddyHostName
     /// <summary>Puts a list of nameservers in its canonical form.</summary>
     /// <param name="servers">The nameservers the host sent.</param>
     /// <returns>
-    /// The nameservers normalized, in the order given, or null when one is not a valid host name, one is listed
-    /// twice or there are more than thirteen. An empty list is valid and stays empty.
+    /// The nameservers normalized, in the order given, or null when one is not a valid host name, one is listed twice
+    /// or there are more than thirteen. An empty list is valid and stays empty.
     /// </returns>
     public static IReadOnlyList<string>? NormalizeServers(IEnumerable<string> servers)
     {
@@ -78,8 +78,8 @@ internal static class GoDaddyHostName
     /// <summary>Tells whether a text can be the name of a DNS record inside a zone.</summary>
     /// <param name="host">The record name relative to the zone: the apex sign, a label, or labels with dots.</param>
     /// <returns>
-    /// True for the apex sign or for labels of letters, digits, hyphens and underscores, a label being also allowed
-    /// to be a single wildcard. Empty labels are refused, so a name can never be a dot segment.
+    /// True for the apex sign or for labels of letters, digits, hyphens and underscores, a label being also allowed to
+    /// be a single wildcard. Empty labels are refused, so a name can never be a dot segment.
     /// </returns>
     public static bool IsRecordName(string? host)
     {
@@ -97,7 +97,7 @@ internal static class GoDaddyHostName
     private static bool IsRecordLabel(string label)
     {
         return label == Wildcard
-            || (label.Length is >= 1 and <= GoDaddyLimits.MaxLabelLength
+            || (label.Length is >= GoDaddyLimits.MinLength and <= GoDaddyLimits.MaxLabelLength
                 && label.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'));
     }
 }

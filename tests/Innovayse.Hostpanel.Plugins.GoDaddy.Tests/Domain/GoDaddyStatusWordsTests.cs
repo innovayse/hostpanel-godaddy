@@ -1,11 +1,25 @@
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Domain;
 
-/// <summary>Status words are read by exact name; nothing that merely looks like one is accepted.</summary>
+/// <summary>
+/// Status words are read by exact name, every word the documentation lists has a deliberate reading, and nothing that
+/// merely looks like a word is accepted.
+/// </summary>
 public sealed class GoDaddyStatusWordsTests
 {
+    /// <summary>The number of status words the Domains v1 documentation lists.</summary>
+    private const int DocumentedWords = 225;
+
+    /// <summary>The tables of the test hold exactly the words the documentation lists.</summary>
+    [Fact]
+    public void DocumentedWords_AreAllPlacedInATable()
+    {
+        Assert.Equal(DocumentedWords, DocumentedStatusWords.DocumentedCount);
+    }
+
     /// <summary>The active word is active.</summary>
     [Fact]
     public void Parse_ActiveWord_IsActive()
@@ -13,32 +27,43 @@ public sealed class GoDaddyStatusWordsTests
         Assert.Equal(GoDaddyDomainStatus.Active, GoDaddyStatusWords.Parse("ACTIVE"));
     }
 
-    /// <summary>The words of a failed order or a cancelled domain are failed.</summary>
+    /// <summary>
+    /// Every documented word that ends an order or takes the domain out of the account is failed, so the host stops
+    /// polling for it.
+    /// </summary>
     /// <param name="word">The word.</param>
     [Theory]
-    [InlineData("FAILED_REGISTRATION")]
-    [InlineData("FAILED_TRANSFER_IN")]
-    [InlineData("FAILED_SETUP")]
-    [InlineData("CANCELLED")]
-    [InlineData("CANCELLED_TRANSFER")]
-    public void Parse_FailedWord_IsFailed(string word)
+    [MemberData(nameof(DocumentedStatusWords.Failed), MemberType = typeof(DocumentedStatusWords))]
+    public void Parse_DocumentedTerminalWord_IsFailed(string word)
     {
         Assert.Equal(GoDaddyDomainStatus.Failed, GoDaddyStatusWords.Parse(word));
     }
 
-    /// <summary>A word of the pending kind, a word nobody knows and a missing word are all pending.</summary>
-    /// <param name="word">The word, or null.</param>
+    /// <summary>Every other documented word is a state that can still change, so it is pending.</summary>
+    /// <param name="word">The word.</param>
     [Theory]
-    [InlineData("PENDING_REGISTRATION")]
-    [InlineData("AWAITING_TRANSFER_IN_AUTH")]
-    [InlineData("SOMETHING_NEW")]
-    [InlineData(null)]
-    public void Parse_PendingOrUnknownWord_IsPending(string? word)
+    [MemberData(nameof(DocumentedStatusWords.Pending), MemberType = typeof(DocumentedStatusWords))]
+    public void Parse_DocumentedOpenWord_IsPending(string word)
     {
         Assert.Equal(GoDaddyDomainStatus.Pending, GoDaddyStatusWords.Parse(word));
     }
 
-    /// <summary>A number, a comma list or another case is never read as a word of the table.</summary>
+    /// <summary>
+    /// A word the documentation does not list, and a missing word, are pending: waiting never reports an order as done
+    /// or as failed on a guess.
+    /// </summary>
+    /// <param name="word">The word, or null.</param>
+    [Theory]
+    [InlineData("SOMETHING_NEW")]
+    [InlineData("PENDING_REGISTRATION")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Parse_WordThatIsNotDocumented_IsPending(string? word)
+    {
+        Assert.Equal(GoDaddyDomainStatus.Pending, GoDaddyStatusWords.Parse(word));
+    }
+
+    /// <summary>A number, a comma list or another case is never read as a word of a table.</summary>
     /// <param name="word">The text.</param>
     [Theory]
     [InlineData("active")]
@@ -47,6 +72,8 @@ public sealed class GoDaddyStatusWordsTests
     [InlineData("ACTIVE,FAILED_SETUP")]
     [InlineData("ACTIVE ")]
     [InlineData("failed_setup")]
+    [InlineData("CANCELLED ")]
+    [InlineData("reverted")]
     public void Parse_TextThatOnlyResemblesAWord_IsPending(string word)
     {
         Assert.Equal(GoDaddyDomainStatus.Pending, GoDaddyStatusWords.Parse(word));

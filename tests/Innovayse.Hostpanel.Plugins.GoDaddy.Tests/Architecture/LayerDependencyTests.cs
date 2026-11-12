@@ -6,8 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Architecture;
 /// <summary>
 /// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own
 /// ports, and only Infrastructure knows the outside world. The one exception is the entry point, which composes the
-/// layers. The check reads the signatures and local variables of every member through reflection, private ones
-/// included.
+/// layers. The check reads the signatures and local variables of every member, private ones too, through reflection.
 /// </summary>
 public sealed class LayerDependencyTests
 {
@@ -34,13 +33,17 @@ public sealed class LayerDependencyTests
         Assert.Empty(offences);
     }
 
-    /// <summary>Domain stays free of HTTP, configuration and logging.</summary>
+    /// <summary>
+    /// Domain stays free of HTTP (the client types and the status codes), configuration and logging. The rest of
+    /// System.Net is allowed, because the consent address is checked as an IP address there.
+    /// </summary>
     [Fact]
     public void Domain_DoesNotReferenceHttpConfigurationOrLogging()
     {
         var offences = Offences(
             TypesIn("Domain"),
             "System.Net.Http",
+            "System.Net.HttpStatusCode",
             "Microsoft.Extensions.Configuration",
             "Microsoft.Extensions.Logging");
 

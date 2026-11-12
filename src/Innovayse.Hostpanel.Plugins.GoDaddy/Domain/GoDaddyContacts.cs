@@ -8,9 +8,15 @@ internal static class GoDaddyContacts
     /// <summary>The length of an ISO 3166 alpha-2 country code.</summary>
     private const int CountryCodeLength = 2;
 
-    /// <summary>Tells whether a contact has every field GoDaddy cannot register a domain without.</summary>
+    /// <summary>
+    /// Tells whether a contact has every field GoDaddy cannot register a domain without. The documented address needs a
+    /// street, a city, a state, a postal code and a country, so a contact without one is refused before anything is
+    /// sent to GoDaddy.
+    /// </summary>
     /// <param name="contact">The contact. Personal data: it is read here and never written anywhere.</param>
-    /// <returns>True when names, e-mail, phone, street, city are filled and the country is two letters.</returns>
+    /// <returns>
+    /// True when names, e-mail, phone, street, city, state and postal code are filled and the country is two letters.
+    /// </returns>
     public static bool IsComplete(RegistrarContact contact)
     {
         var country = contact.Country.Trim();
@@ -21,7 +27,9 @@ internal static class GoDaddyContacts
             && !string.IsNullOrWhiteSpace(contact.Email)
             && !string.IsNullOrWhiteSpace(contact.Phone)
             && !string.IsNullOrWhiteSpace(contact.Address1)
-            && !string.IsNullOrWhiteSpace(contact.City);
+            && !string.IsNullOrWhiteSpace(contact.City)
+            && !string.IsNullOrWhiteSpace(contact.State)
+            && !string.IsNullOrWhiteSpace(contact.PostalCode);
     }
 
     /// <summary>Puts a contact in one form, so a contact from the host and one from GoDaddy can be compared.</summary>

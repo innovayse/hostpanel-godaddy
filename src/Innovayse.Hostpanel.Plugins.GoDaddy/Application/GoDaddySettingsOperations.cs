@@ -210,8 +210,8 @@ internal sealed class GoDaddySettingsOperations
     /// <param name="context">The account, the domain and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Succeeded</c>, <c>AlreadyApplied</c> when the registrant already is this contact,
-    /// <c>NotFound</c> or a refusal.
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> when the registrant already is this contact, <c>NotFound</c> or a
+    /// refusal of GoDaddy.
     /// </returns>
     public async Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
         RegistrarContactContext context,
@@ -257,12 +257,12 @@ internal sealed class GoDaddySettingsOperations
     /// <summary>Buys WHOIS privacy for a domain, with the agreements GoDaddy lists for it accepted.</summary>
     /// <param name="loaded">The domain as it was read.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the refusal; an account without a consent address is refused for access.</returns>
+    /// <returns>Accepted, or the refusal; without a consent address it is refused and sends nothing.</returns>
     private async Task<GoDaddyReply> PurchasePrivacyAsync(GoDaddyLoaded<GoDaddyDomainInfo> loaded, CancellationToken ct)
     {
         if (loaded.Connection.ConsentAddress is not { } agreedBy)
         {
-            return GoDaddyReply.Refused(GoDaddyFailure.AccessDenied);
+            return GoDaddyReply.Refused(GoDaddyFailure.ConsentAddressMissing);
         }
 
         var agreements = await _api.GetAgreementKeysAsync(loaded.Connection, loaded.Name.Tld, true, false, ct);

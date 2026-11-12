@@ -6,13 +6,18 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 
 /// <summary>
 /// The one JSON setup of the plugin. GoDaddy's names are camelCase and the wire records name their members in
-/// PascalCase, so the web defaults map one to the other; a member that is null is not written.
+/// PascalCase, so the camelCase policy maps one to the other. Names are matched case sensitively and a number must be a
+/// JSON number, never a string, so an answer that is not in the documented shape is not read as if it were; a member
+/// that is null is not written.
 /// </summary>
 internal static class GoDaddyJson
 {
     /// <summary>The serializer options, shared by every read and write.</summary>
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions Options = new()
     {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = false,
+        NumberHandling = JsonNumberHandling.Strict,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
@@ -53,5 +58,29 @@ internal static class GoDaddyJson
     {
         return TryRead<T>(body)
             ?? throw new GoDaddyUnexpectedReplyException(operation, "the answer is not JSON of the documented shape");
+    }
+
+    /// <summary>Reads the body of an answer that GoDaddy must give as a list of objects.</summary>
+    /// <typeparam name="T">The wire type of one element.</typeparam>
+    /// <param name="operation">The name of the operation.</param>
+    /// <param name="body">The body as text.</param>
+    /// <returns>The elements, none of them null.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is not a JSON list of that shape, or one of its elements is the JSON null.
+    /// </exception>
+    public static IReadOnlyList<T> ReadList<T>(string operation, string body)
+        where T : class
+    {
+        return Read<IReadOnlyList<T?>>(operation, body)
+            .Select(item => item ?? throw EmptyElement(operation))
+            .ToList();
+    }
+
+    /// <summary>Builds the exception for a list that holds a JSON null.</summary>
+    /// <param name="operation">The name of the operation.</param>
+    /// <returns>The exception.</returns>
+    private static GoDaddyUnexpectedReplyException EmptyElement(string operation)
+    {
+        return new GoDaddyUnexpectedReplyException(operation, "the answer has an empty element");
     }
 }

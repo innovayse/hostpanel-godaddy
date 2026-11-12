@@ -20,13 +20,19 @@ public sealed class GoDaddyApiClientFailureTests
         return new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Host(), Consent);
     }
 
-    /// <summary>A missing domain is a failure of the reply and is not logged: it is an expected answer.</summary>
-    [Fact]
-    public async Task GetDomainAsync_NotFoundWithItsCode_IsNotFoundAndNotLogged()
+    /// <summary>
+    /// A 404 on the read of one domain says the account does not hold it by its status alone: the documentation names
+    /// no code for it. It is a failure of the reply and is not logged, because it is an expected answer.
+    /// </summary>
+    /// <param name="body">The body of the answer.</param>
+    [Theory]
+    [InlineData("{\"code\":\"SOME_CODE\",\"message\":\"No such domain.\"}")]
+    [InlineData("{\"message\":\"No such domain.\"}")]
+    [InlineData("<html>Not Found</html>")]
+    [InlineData("")]
+    public async Task GetDomainAsync_NotFound_IsNotFoundWhateverTheBodyAndNotLogged(string body)
     {
-        var rig = ClientRig.Answering(
-            HttpStatusCode.NotFound,
-            "{\"code\":\"NOT_FOUND\",\"message\":\"No such domain.\"}");
+        var rig = ClientRig.Answering(HttpStatusCode.NotFound, body);
 
         var reply = await rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None);
 
@@ -34,16 +40,42 @@ public sealed class GoDaddyApiClientFailureTests
         Assert.Empty(rig.Logger.Entries);
     }
 
+    /// <summary>The zone of a domain the account does not hold is answered the same way.</summary>
+    [Fact]
+    public async Task GetRecordsAsync_NotFound_IsNotFound()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.NotFound, "{}");
+
+        var reply = await rig.Client.GetRecordsAsync(rig.Connection, rig.Domain, CancellationToken.None);
+
+        Assert.Equal(GoDaddyFailure.NotFound, reply.Failure);
+    }
+
     /// <summary>
-    /// A 404 without the code is not GoDaddy's answer, so the call throws instead of reporting a missing domain.
+    /// A 404 on any other call is not understood: it can be a wrong path or a name the plugin did not read, so the
+    /// call throws instead of reporting a missing domain, and a purchase is never reported as refused on a guess.
     /// </summary>
     [Fact]
-    public async Task GetDomainAsync_NotFoundWithoutItsCode_Throws()
+    public async Task PurchaseAsync_NotFound_Throws()
     {
-        var rig = ClientRig.Answering(HttpStatusCode.NotFound, "<html>Not Found</html>");
+        var rig = ClientRig.Answering(HttpStatusCode.NotFound, "{}");
 
         await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
-            () => rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None));
+            () => rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None));
+    }
+
+    /// <summary>A 404 on a change of a domain that was just read is not understood either.</summary>
+    [Fact]
+    public async Task ChangeDomainAsync_NotFound_Throws()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.NotFound, "{}");
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.ChangeDomainAsync(
+                rig.Connection,
+                rig.Domain,
+                GoDaddyDomainChange.Lock(false),
+                CancellationToken.None));
     }
 
     /// <summary>A redirect is not an answer of the API, so the call throws.</summary>
@@ -89,21 +121,25 @@ public sealed class GoDaddyApiClientFailureTests
         Assert.DoesNotContain(GoDaddyHarness.Secret, line, StringComparison.Ordinal);
     }
 
-    /// <summary>A sentence that echoes a code is not a code: the failure comes from the structured code only.</summary>
+    /// <summary>
+    /// A sentence that echoes a code is not a code: the failure comes from the structured code only, and a refusal the
+    /// plugin cannot place makes the purchase throw, with the status and the lack of a code in the log.
+    /// </summary>
     [Fact]
-    public async Task PurchaseAsync_CodeOnlyInTheMessage_IsAGenericRefusal()
+    public async Task PurchaseAsync_CodeOnlyInTheMessage_Throws()
     {
         var rig = ClientRig.Answering(
             HttpStatusCode.UnprocessableEntity,
             "{\"message\":\"UNAVAILABLE_DOMAIN: example.com\"}");
 
-        var reply = await rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None);
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None));
 
-        Assert.Equal(GoDaddyFailure.Other, reply.Failure);
+        Assert.DoesNotContain("example.com", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("code none", Assert.Single(rig.Logger.MessagesAt(LogLevel.Warning)), StringComparison.Ordinal);
     }
 
-    /// <summary>A code of an unexpected shape is dropped and never reaches the log.</summary>
+    /// <summary>A code of an unexpected shape is dropped and never reaches the log or the exception.</summary>
     [Fact]
     public async Task PurchaseAsync_CodeOfAnUnexpectedShape_IsDroppedFromTheLog()
     {
@@ -111,11 +147,54 @@ public sealed class GoDaddyApiClientFailureTests
             HttpStatusCode.UnprocessableEntity,
             "{\"code\":\"example.com is taken\"}");
 
-        await rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None);
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None));
 
         var line = Assert.Single(rig.Logger.MessagesAt(LogLevel.Warning));
-        Assert.DoesNotContain("example.com", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("example.com", line + thrown.Message, StringComparison.Ordinal);
         Assert.Contains("code none", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The two funding codes of the error guide are a refusal for lack of funds, and nothing was bought.
+    /// </summary>
+    /// <param name="code">The code in the body.</param>
+    [Theory]
+    [InlineData("NO_PAYMENT_PROFILE")]
+    [InlineData("BILLING_DECLINED")]
+    public async Task PurchaseAsync_FundingCode_IsInsufficientFunds(string code)
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.UnprocessableEntity, "{\"code\":\"" + code + "\"}");
+
+        var reply = await rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None);
+
+        Assert.Equal(GoDaddyFailure.InsufficientFunds, reply.Failure);
+        Assert.Contains(code, Assert.Single(rig.Logger.MessagesAt(LogLevel.Warning)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Payment required is not a status the documentation gives for a purchase, so the call throws instead of
+    /// guessing that the account is out of funds.
+    /// </summary>
+    [Fact]
+    public async Task PurchaseAsync_PaymentRequired_Throws()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.PaymentRequired, "{\"code\":\"PAYMENT_REQUIRED\"}");
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None));
+    }
+
+    /// <summary>A conflict on a transfer says the domain is not open for it, with no code needed.</summary>
+    [Fact]
+    public async Task TransferInAsync_Conflict_IsAStateConflict()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.Conflict, "{\"code\":\"SOMETHING_ELSE\"}");
+        var transfer = new GoDaddyTransfer(rig.Domain, "AUTH-1", false, FakeContacts.Host(), Consent);
+
+        var reply = await rig.Client.TransferInAsync(rig.Connection, transfer, CancellationToken.None);
+
+        Assert.Equal(GoDaddyFailure.StateConflict, reply.Failure);
     }
 
     /// <summary>A rejected authorization code is named by the field path, and the code is never logged.</summary>

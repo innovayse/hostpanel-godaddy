@@ -88,8 +88,8 @@ public sealed class GoDaddyHttpTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, thrown.Status);
-        Assert.Equal(GoDaddyOperations.GetDomain, thrown.Operation);
+        Assert.Contains("HTTP 429", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(GoDaddyOperations.GetDomain, thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
     }
 
@@ -109,7 +109,7 @@ public sealed class GoDaddyHttpTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
-        Assert.Equal(status, thrown.Status);
+        Assert.Contains($"HTTP {(int)status}", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
     }
 
@@ -127,7 +127,7 @@ public sealed class GoDaddyHttpTests
             () => Http(handler, TimeSpan.FromMilliseconds(50))
                 .SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
-        Assert.Null(thrown.Status);
+        Assert.DoesNotContain("HTTP", thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The deadline also covers the body: a body that never ends is cut off when the time is up.</summary>
@@ -143,7 +143,7 @@ public sealed class GoDaddyHttpTests
             () => Http(handler, TimeSpan.FromMilliseconds(50))
                 .SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
-        Assert.Null(thrown.Status);
+        Assert.DoesNotContain("HTTP", thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A caller that cancels gets a cancellation, not an unavailable GoDaddy.</summary>
@@ -177,6 +177,85 @@ public sealed class GoDaddyHttpTests
 
         var limit = GoDaddyLimits.MaxResponseBytes + 16384;
         Assert.True(endless.BytesServed <= limit, "The reader went on past the limit.");
+    }
+
+    /// <summary>
+    /// An answer that announces a length over the limit is refused before a byte of the body is read.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_AnnouncedLengthOverTheLimit_ThrowsWithoutReadingTheBody()
+    {
+        var endless = new EndlessStream();
+        var handler = new ScriptedHandler((_, _) =>
+        {
+            var content = new StreamContent(endless);
+            content.Headers.ContentLength = GoDaddyLimits.MaxResponseBytes + 1L;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        });
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        Assert.Equal(0, endless.BytesServed);
+    }
+
+    /// <summary>
+    /// An answer that comes from another host, as after a redirect the transport followed, is not GoDaddy's, whatever
+    /// it says.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_AnswerFromAnotherHost_ThrowsWithoutReadingIt()
+    {
+        var handler = new ScriptedHandler((_, _) =>
+        {
+            var response = ScriptedHandler.Reply(HttpStatusCode.OK, BodyMarker);
+            response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://other.example.test/v1/domains");
+            return Task.FromResult(response);
+        });
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("other.example.test", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A failure of the transport throws as an unavailable GoDaddy without its cause, whose text and inner exceptions
+    /// can carry the address that was called.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_TransportFailure_ThrowsUnavailableWithoutTheCause()
+    {
+        var handler = new ScriptedHandler((_, _) => Task.FromException<HttpResponseMessage>(
+            new HttpRequestException("connect to hidden-host.example.test failed", new IOException("socket detail"))));
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("hidden-host", thrown.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("socket detail", thrown.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every call carries a tracking id of its own, and an exception names it, so a lost answer can be matched on
+    /// GoDaddy's side. It is a tracking id, not an idempotency key: the Domains API has none.
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_Request_CarriesATrackingIdThatAnExceptionNames()
+    {
+        var handler = ScriptedHandler.Always(HttpStatusCode.ServiceUnavailable, BodyMarker);
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+        await Assert.ThrowsAsync<GoDaddyUnavailableException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        var first = handler.Requests[0].RequestId;
+        Assert.Equal(32, first.Length);
+        Assert.NotEqual(first, handler.Requests[1].RequestId);
+        Assert.Contains(first, thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A body well inside the limit is read whole.</summary>

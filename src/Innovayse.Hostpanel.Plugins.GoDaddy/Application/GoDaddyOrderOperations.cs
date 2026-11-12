@@ -8,9 +8,9 @@ using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 
 /// <summary>
-/// The operations that sell a domain: availability, registration, transfer in, renewal and the check on an order
-/// that is still being worked on. Every one reads what the account holds first, so a repeat after a lost answer
-/// never buys twice.
+/// The operations that sell a domain: availability, registration, transfer in, renewal, and the check on an order that
+/// is still being worked on. Every one reads what the account holds first, so a repeat after a lost answer never buys
+/// the same thing twice.
 /// </summary>
 internal sealed class GoDaddyOrderOperations
 {
@@ -67,10 +67,14 @@ internal sealed class GoDaddyOrderOperations
         RegistrarRegisterContext context,
         CancellationToken ct)
     {
-        var connection = GoDaddyConnection.TryCreate(context.Connection);
-        if (connection is null || connection.ConsentAddress is not { } agreedBy)
+        if (GoDaddyConnection.TryCreate(context.Connection) is not { } connection)
         {
             return GoDaddyOutcomes.Denied<RegistrarOrder>();
+        }
+
+        if (connection.ConsentAddress is not { } agreedBy)
+        {
+            return WithoutConsentAddress();
         }
 
         if (GoDaddyDomainName.TryParse(context.DomainName) is not { } domain)
@@ -127,10 +131,14 @@ internal sealed class GoDaddyOrderOperations
         RegistrarTransferContext context,
         CancellationToken ct)
     {
-        var connection = GoDaddyConnection.TryCreate(context.Connection);
-        if (connection is null || connection.ConsentAddress is not { } agreedBy)
+        if (GoDaddyConnection.TryCreate(context.Connection) is not { } connection)
         {
             return GoDaddyOutcomes.Denied<RegistrarOrder>();
+        }
+
+        if (connection.ConsentAddress is not { } agreedBy)
+        {
+            return WithoutConsentAddress();
         }
 
         if (GoDaddyDomainName.TryParse(context.DomainName) is not { } domain)
@@ -167,9 +175,12 @@ internal sealed class GoDaddyOrderOperations
             context.Contact,
             consent);
         var reply = await _api.TransferInAsync(connection, transfer, ct);
-        return reply.Failure is { } failure
-            ? GoDaddyOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other)
-            : Ordered(domain);
+        return reply.Failure switch
+        {
+            null => Ordered(domain),
+            GoDaddyFailure.StateConflict => Refused(RegistrarRefusalReason.TransferNotAllowed),
+            { } failure => GoDaddyOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other),
+        };
     }
 
     /// <summary>Renews a domain, unless its expiry already shows the renewal.</summary>
@@ -185,15 +196,15 @@ internal sealed class GoDaddyOrderOperations
         RegistrarRenewContext context,
         CancellationToken ct)
     {
+        if (context.Years is < GoDaddyLimits.MinYears or > GoDaddyLimits.MaxYears)
+        {
+            return Refused(RegistrarRefusalReason.Other);
+        }
+
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } loadFailure)
         {
             return GoDaddyOutcomes.ValueFailure<RegistrarOrder>(loadFailure, RegistrarRefusalReason.Other);
-        }
-
-        if (context.Years is < GoDaddyLimits.MinYears or > GoDaddyLimits.MaxYears)
-        {
-            return Refused(RegistrarRefusalReason.Other);
         }
 
         if (context.CurrentExpiresAt is { } held)
@@ -273,6 +284,18 @@ internal sealed class GoDaddyOrderOperations
     private static RegistrarOrder OrderOf(GoDaddyDomainInfo info)
     {
         return new RegistrarOrder(info.Name.Name, info.ExpiresAt, info.Status != GoDaddyDomainStatus.Active);
+    }
+
+    /// <summary>
+    /// Builds the refusal of a purchase for an account that saved no usable consent address. The contract has no reason
+    /// for a setting that is missing, and access is reserved for credentials, so it is the generic reason.
+    /// </summary>
+    /// <returns>The refusal.</returns>
+    private static ValueResult<RegistrarOrder, RegistrarRefusalReason> WithoutConsentAddress()
+    {
+        return GoDaddyOutcomes.Refused<RegistrarOrder>(
+            GoDaddyFailure.ConsentAddressMissing,
+            RegistrarRefusalReason.Other);
     }
 
     /// <summary>Builds a refusal.</summary>

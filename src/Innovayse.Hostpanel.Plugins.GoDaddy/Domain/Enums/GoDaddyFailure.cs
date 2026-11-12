@@ -1,7 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 
-/// <summary>Why GoDaddy refused a call, decided from the HTTP status and the structured error code only.</summary>
-public enum GoDaddyFailure
+/// <summary>Why a call was refused, decided from the HTTP status and the structured error code only.</summary>
+internal enum GoDaddyFailure
 {
     /// <summary>The account holds no such domain.</summary>
     NotFound = 1,
@@ -21,7 +21,7 @@ public enum GoDaddyFailure
     /// <summary>The authorization code of a transfer was rejected.</summary>
     EppCodeInvalid = 6,
 
-    /// <summary>The account cannot pay for the order.</summary>
+    /// <summary>The account cannot pay for the order: no billing method on file, or one that was declined.</summary>
     InsufficientFunds = 7,
 
     /// <summary>The key pair is unknown or not allowed to do this.</summary>
@@ -30,6 +30,9 @@ public enum GoDaddyFailure
     /// <summary>The request body was rejected and the error names no field the plugin can tell apart.</summary>
     InvalidRequest = 9,
 
-    /// <summary>GoDaddy refused for a reason none of the other values describes.</summary>
-    Other = 10,
+    /// <summary>The state of the domain does not allow the operation, such as a transfer it is not open for.</summary>
+    StateConflict = 10,
+
+    /// <summary>The account saved no usable consent address, which every purchase needs. Nothing was sent.</summary>
+    ConsentAddressMissing = 11,
 }

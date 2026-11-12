@@ -11,10 +11,18 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 /// pair is put in the authorization header of the request and nowhere else, and the address is the environment's own.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The whole call, from the first byte sent to the last byte read, runs under one deadline, and an answer longer than
-/// <see cref="GoDaddyLimits.MaxResponseBytes"/> is not read to the end. Rate limiting (429), a server error (5xx), a
-/// missed deadline and a transport failure leave the result unknown, so they throw; nothing here retries, because the
-/// host retries an operation and every operation is idempotent.
+/// <see cref="GoDaddyLimits.MaxResponseBytes"/>, announced or read, is not read to the end. An answer that did not come
+/// from the host of the environment, for example after a redirect, is not trusted. Rate limiting (429), a server error
+/// (5xx), a missed deadline and a transport failure leave the result unknown, so they throw; nothing here retries,
+/// because the host retries an operation and every operation is idempotent.
+/// </para>
+/// <para>
+/// The key pair is sent as <c>sso-key</c>. The documentation still supports that credential for the Domains v1 API this
+/// plugin calls (and also accepts a personal access token there), but marks it as deprecated for Domains through 2026,
+/// so the scheme is kept in this one place.
+/// </para>
 /// </remarks>
 internal sealed class GoDaddyHttp
 {
@@ -24,11 +32,11 @@ internal sealed class GoDaddyHttp
     /// <summary>The media type of every body, sent and expected.</summary>
     private const string JsonMediaType = "application/json";
 
+    /// <summary>The header that carries the tracking id of a call.</summary>
+    private const string RequestIdHeader = "X-Request-Id";
+
     /// <summary>The size of the chunk the body is read in.</summary>
     private const int ReadChunkBytes = 8192;
-
-    /// <summary>The first status of the server errors.</summary>
-    private const int FirstServerError = 500;
 
     /// <summary>The host's transport, the only way the plugin reaches GoDaddy.</summary>
     private readonly IPanelTransport _transport;
@@ -51,46 +59,89 @@ internal sealed class GoDaddyHttp
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The status and the body of an answer that is not rate limiting and not a server error.</returns>
     /// <exception cref="GoDaddyUnavailableException">
-    /// GoDaddy limited the rate, failed, or did not finish the answer before the deadline.
+    /// GoDaddy limited the rate, failed, could not be reached, or did not finish the answer before the deadline. The
+    /// cause of a transport failure is not kept, because its text can carry the address that was called.
     /// </exception>
-    /// <exception cref="GoDaddyUnexpectedReplyException">The answer is longer than the limit.</exception>
-    /// <exception cref="HttpRequestException">The request could not be sent.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is longer than the limit, or did not come from the host of the environment.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
     public async Task<GoDaddyHttpReply> SendAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
     {
+        var requestId = Guid.NewGuid().ToString("N");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(_deadline);
         try
         {
             // The client is not disposed: the host owns the connection pool behind it.
             var client = _transport.CreateClient();
-            using var request = Build(connection, call);
+            using var request = Build(connection, call, requestId);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= FirstServerError)
+            RequireEnvironmentHost(connection, call.Operation, response);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests
+                || GoDaddyStatusRanges.IsServerError(response.StatusCode))
             {
-                throw new GoDaddyUnavailableException(call.Operation, response.StatusCode);
+                throw new GoDaddyUnavailableException(call.Operation, (int)response.StatusCode, requestId);
             }
 
             var body = await ReadBodyAsync(call.Operation, response.Content, limit.Token);
             return new GoDaddyHttpReply(response.StatusCode, body);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (Exception exception) when (GaveNoAnswer(exception, ct))
         {
-            throw new GoDaddyUnavailableException(call.Operation, null);
+            throw new GoDaddyUnavailableException(call.Operation, null, requestId);
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a failure means that no answer came: the transport failed, or the deadline passed while the caller
+    /// was still waiting.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <param name="ct">The token of the caller.</param>
+    /// <returns>True for a transport failure and for a cancellation the caller did not ask for.</returns>
+    private static bool GaveNoAnswer(Exception exception, CancellationToken ct)
+    {
+        return exception is HttpRequestException
+            || (exception is OperationCanceledException && !ct.IsCancellationRequested);
+    }
+
+    /// <summary>
+    /// Refuses an answer that did not come from the host of the environment. The transport may follow a redirect, and
+    /// the body of another host is not GoDaddy's.
+    /// </summary>
+    /// <param name="connection">The account, which names the host.</param>
+    /// <param name="operation">The name of the operation.</param>
+    /// <param name="response">The answer.</param>
+    /// <exception cref="GoDaddyUnexpectedReplyException">The answer came from another host.</exception>
+    private static void RequireEnvironmentHost(
+        GoDaddyConnection connection,
+        string operation,
+        HttpResponseMessage response)
+    {
+        var host = response.RequestMessage?.RequestUri?.Host;
+        if (!string.Equals(host, connection.BaseUri.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new GoDaddyUnexpectedReplyException(operation, "the answer did not come from the API host");
         }
     }
 
     /// <summary>Builds the request of a call.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="call">The call.</param>
+    /// <param name="requestId">
+    /// The tracking id of the call. The documentation describes a client provided request id as a way to track a
+    /// request; it is not an idempotency key, which the Domains API does not have.
+    /// </param>
     /// <returns>The request, which the caller disposes.</returns>
-    private static HttpRequestMessage Build(GoDaddyConnection connection, GoDaddyCall call)
+    private static HttpRequestMessage Build(GoDaddyConnection connection, GoDaddyCall call, string requestId)
     {
         var request = new HttpRequestMessage(call.Method, new Uri(connection.BaseUri, call.PathAndQuery));
         request.Headers.Authorization = new AuthenticationHeaderValue(
             AuthorizationScheme,
             connection.Key + ":" + connection.Secret);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
+        request.Headers.Add(RequestIdHeader, requestId);
         if (call.JsonBody is not null)
         {
             request.Content = new StringContent(call.JsonBody, Encoding.UTF8, JsonMediaType);
@@ -104,9 +155,16 @@ internal sealed class GoDaddyHttp
     /// <param name="content">The content of the answer.</param>
     /// <param name="ct">The token that carries the deadline.</param>
     /// <returns>The body as text.</returns>
-    /// <exception cref="GoDaddyUnexpectedReplyException">The body is longer than the limit.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is announced as longer than the limit, or turns out to be.
+    /// </exception>
     private static async Task<string> ReadBodyAsync(string operation, HttpContent content, CancellationToken ct)
     {
+        if (content.Headers.ContentLength > GoDaddyLimits.MaxResponseBytes)
+        {
+            throw new GoDaddyUnexpectedReplyException(operation, "the answer is longer than the limit");
+        }
+
         await using var stream = await content.ReadAsStreamAsync(ct);
         using var buffer = new MemoryStream();
         var chunk = new byte[ReadChunkBytes];

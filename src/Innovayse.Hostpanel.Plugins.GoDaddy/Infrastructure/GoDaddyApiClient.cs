@@ -15,9 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 /// an answer the plugin cannot trust throws.
 /// </summary>
 /// <remarks>
-/// A purchase, a renewal and a transfer count only when GoDaddy answers with an order. Logs carry the operation name,
-/// the HTTP status and the error code only: the request address, the message of the error and the body can echo a
-/// domain or a contact.
+/// A purchase, a renewal, a transfer and a privacy purchase count only when GoDaddy answers with an order. Logs carry
+/// the operation name, the HTTP status and the error code only: the request address, the message of the error and the
+/// body can echo a domain or a contact.
 /// </remarks>
 internal sealed class GoDaddyApiClient : IGoDaddyApi
 {
@@ -42,7 +42,11 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
         GoDaddyDomainName domain,
         CancellationToken ct)
     {
-        var call = new GoDaddyCall(GoDaddyOperations.GetDomain, HttpMethod.Get, GoDaddyPaths.Domain(domain.Name));
+        var call = new GoDaddyCall(
+            GoDaddyOperations.GetDomain,
+            HttpMethod.Get,
+            GoDaddyPaths.Domain(domain.Name),
+            NotFoundIsAbsence: true);
         return QueryAsync(
             connection,
             call,
@@ -166,7 +170,7 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
             HttpMethod.Post,
             GoDaddyPaths.PrivacyPurchase(domain.Name),
             GoDaddyJson.Write(new GoDaddyPrivacyWire(GoDaddyBodyMapper.Consent(consent))));
-        return ChangeAsync(connection, call, ct);
+        return OrderAsync(connection, call, ct);
     }
 
     /// <inheritdoc/>
@@ -188,7 +192,11 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
         GoDaddyDomainName domain,
         CancellationToken ct)
     {
-        var call = new GoDaddyCall(GoDaddyOperations.GetRecords, HttpMethod.Get, GoDaddyPaths.Records(domain.Name));
+        var call = new GoDaddyCall(
+            GoDaddyOperations.GetRecords,
+            HttpMethod.Get,
+            GoDaddyPaths.Records(domain.Name),
+            NotFoundIsAbsence: true);
         return QueryAsync(connection, call, body => ReadRecords(call.Operation, body), ct);
     }
 
@@ -215,7 +223,7 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
         IReadOnlyList<RegistrarDnsRecord> records,
         CancellationToken ct)
     {
-        var path = GoDaddyPaths.RecordSet(domain.Name, GoDaddyRecordMapper.WordOrThrow(like), like.Host);
+        var path = GoDaddyPaths.RecordSet(domain.Name, GoDaddyRecordMapper.WordOf(like.Type), like.Host);
         var call = new GoDaddyCall(
             GoDaddyOperations.ReplaceRecords,
             HttpMethod.Put,
@@ -231,7 +239,7 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
         RegistrarDnsRecord like,
         CancellationToken ct)
     {
-        var path = GoDaddyPaths.RecordSet(domain.Name, GoDaddyRecordMapper.WordOrThrow(like), like.Host);
+        var path = GoDaddyPaths.RecordSet(domain.Name, GoDaddyRecordMapper.WordOf(like.Type), like.Host);
         var call = new GoDaddyCall(GoDaddyOperations.DeleteRecords, HttpMethod.Delete, path);
         return ChangeAsync(connection, call, ct);
     }
@@ -248,6 +256,7 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="operation">The name of the operation.</param>
     /// <param name="body">The body of the answer.</param>
     /// <returns>Available only when GoDaddy says the name is available and that the answer is definitive.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">The body is not JSON of the documented shape.</exception>
     private static RegistrarAvailability ReadAvailability(string operation, string body)
     {
         var wire = GoDaddyJson.Read<GoDaddyAvailabilityWire>(operation, body);
@@ -258,9 +267,12 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="operation">The name of the operation.</param>
     /// <param name="body">The body of the answer.</param>
     /// <returns>The keys that are present.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is not a JSON list of agreements, or one of its elements is the JSON null.
+    /// </exception>
     private static IReadOnlyList<string> ReadAgreementKeys(string operation, string body)
     {
-        return GoDaddyJson.Read<IReadOnlyList<GoDaddyAgreementWire>>(operation, body)
+        return GoDaddyJson.ReadList<GoDaddyAgreementWire>(operation, body)
             .Select(agreement => agreement.AgreementKey)
             .OfType<string>()
             .Where(key => !string.IsNullOrWhiteSpace(key))
@@ -271,9 +283,12 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="operation">The name of the operation.</param>
     /// <param name="body">The body of the answer.</param>
     /// <returns>The records of a type the plugin can represent.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is not a JSON list of records, or one of its elements is the JSON null.
+    /// </exception>
     private static IReadOnlyList<RegistrarDnsRecord> ReadRecords(string operation, string body)
     {
-        return GoDaddyJson.Read<IReadOnlyList<GoDaddyRecordWire>>(operation, body)
+        return GoDaddyJson.ReadList<GoDaddyRecordWire>(operation, body)
             .Select(GoDaddyRecordMapper.FromWire)
             .OfType<RegistrarDnsRecord>()
             .ToList();
@@ -286,6 +301,10 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="read">Reads the value out of the body of a successful answer.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The value, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">GoDaddy did not give a usable answer.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     private async Task<GoDaddyReply<T>> QueryAsync<T>(
         GoDaddyConnection connection,
         GoDaddyCall call,
@@ -304,6 +323,10 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">GoDaddy did not give a usable answer.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
     private async Task<GoDaddyReply> ChangeAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
     {
         var reply = await _http.SendAsync(connection, call, ct);
@@ -317,8 +340,10 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal. A refusal means nothing was bought.</returns>
+    /// <exception cref="GoDaddyUnavailableException">GoDaddy did not give a usable answer.</exception>
     /// <exception cref="GoDaddyUnexpectedReplyException">
-    /// The answer is a success without an order: whether money was spent is not known.
+    /// The answer is a success without an order, or the refusal is not one the plugin can act on: whether money was
+    /// spent is not known.
     /// </exception>
     private async Task<GoDaddyReply> OrderAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
     {
@@ -338,12 +363,11 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     /// <param name="call">The call.</param>
     /// <param name="reply">The answer.</param>
     /// <returns>The failure.</returns>
-    /// <exception cref="GoDaddyUnexpectedReplyException">The status is not one GoDaddy's API gives.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">The refusal is not one the plugin can act on.</exception>
     private GoDaddyFailure FailureOf(GoDaddyCall call, GoDaddyHttpReply reply)
     {
         var error = GoDaddyErrorReader.Read(reply.Status, reply.Body);
-        var failure = GoDaddyFailures.Classify(error)
-            ?? throw new GoDaddyUnexpectedReplyException(call.Operation, "the status is not one the API documents");
+        var failure = GoDaddyFailures.Classify(error, call.NotFoundIsAbsence);
         if (failure != GoDaddyFailure.NotFound)
         {
             _logger.LogWarning(
@@ -353,6 +377,7 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
                 error.Code ?? "none");
         }
 
-        return failure;
+        return failure
+            ?? throw new GoDaddyUnexpectedReplyException(call.Operation, "the refusal is not one the API documents");
     }
 }

@@ -9,7 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 internal sealed record GoDaddyHttpReply(HttpStatusCode Status, string Body)
 {
     /// <summary>Gets a value that says whether the status is a success status.</summary>
-    public bool IsSuccess => (int)Status is >= 200 and < 300;
+    public bool IsSuccess => GoDaddyStatusRanges.IsSuccess(Status);
 
     /// <summary>Prints the record without its body, which can carry personal data.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>

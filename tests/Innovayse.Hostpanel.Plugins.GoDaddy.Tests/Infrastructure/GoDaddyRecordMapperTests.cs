@@ -10,7 +10,7 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Infrastructure;
 /// </summary>
 public sealed class GoDaddyRecordMapperTests
 {
-    /// <summary>Every supported type has its word, and the service record has none.</summary>
+    /// <summary>Every supported type has its word.</summary>
     [Fact]
     public void WordOf_Types_HaveTheirWords()
     {
@@ -20,7 +20,14 @@ public sealed class GoDaddyRecordMapperTests
         Assert.Equal("MX", GoDaddyRecordMapper.WordOf(RegistrarDnsRecordType.Mx));
         Assert.Equal("TXT", GoDaddyRecordMapper.WordOf(RegistrarDnsRecordType.Txt));
         Assert.Equal("NS", GoDaddyRecordMapper.WordOf(RegistrarDnsRecordType.Ns));
-        Assert.Null(GoDaddyRecordMapper.WordOf(RegistrarDnsRecordType.Srv));
+    }
+
+    /// <summary>A service record has no word, and a value that is not a type at all has none either.</summary>
+    [Fact]
+    public void WordOf_TypeThePluginCannotWrite_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoDaddyRecordMapper.WordOf(RegistrarDnsRecordType.Srv));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoDaddyRecordMapper.WordOf((RegistrarDnsRecordType)99));
     }
 
     /// <summary>A word of GoDaddy is read to the type with the same name, and only by its exact spelling.</summary>

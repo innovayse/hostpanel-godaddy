@@ -35,16 +35,15 @@ internal sealed class GoDaddyAccountOperations
     /// <param name="context">The account to test.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// Connected when GoDaddy accepts the key pair, not configured when the key pair or the consent address is missing
-    /// or the test mode and the address disagree, authentication failed when GoDaddy refuses the key pair, otherwise
-    /// unreachable.
+    /// Connected when GoDaddy accepts the key pair, not configured when the key pair is missing or the test mode and
+    /// the address disagree, authentication failed when GoDaddy refuses the key pair, otherwise unreachable. The
+    /// consent address is not needed: listing a domain records no agreement.
     /// </returns>
     public async Task<PanelConnectionTestResult> TestConnectionAsync(
         RegistrarTestConnectionContext context,
         CancellationToken ct)
     {
-        var connection = GoDaddyConnection.TryCreate(context.Connection);
-        if (connection is null || connection.ConsentAddress is null)
+        if (GoDaddyConnection.TryCreate(context.Connection) is not { } connection)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
         }
@@ -62,11 +61,10 @@ internal sealed class GoDaddyAccountOperations
                     ? PanelConnectionOutcome.AuthenticationFailed
                     : PanelConnectionOutcome.Unreachable);
         }
-        catch (Exception exception) when (exception is HttpRequestException
-            or GoDaddyUnavailableException
+        catch (Exception exception) when (exception is GoDaddyUnavailableException
             or GoDaddyUnexpectedReplyException)
         {
-            // Only the type is logged: the message of an HTTP failure can carry the address that was called.
+            // Only the type is logged: it already says what went wrong, and nothing else may reach the log line.
             _logger.LogWarning("The GoDaddy connection test failed with {ExceptionType}.", exception.GetType().Name);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }

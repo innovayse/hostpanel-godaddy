@@ -50,7 +50,7 @@ public sealed class GoDaddyApiClientReadTests
     [Fact]
     public async Task GetDomainAsync_MembersLeftOut_AreOffOrUnknown()
     {
-        var rig = ClientRig.Answering(HttpStatusCode.OK, "{\"status\":\"PENDING_REGISTRATION\",\"expires\":\"soon\"}");
+        var rig = ClientRig.Answering(HttpStatusCode.OK, "{\"status\":\"PENDING_SETUP\",\"expires\":\"soon\"}");
 
         var info = (await rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None)).Value;
 
@@ -73,7 +73,7 @@ public sealed class GoDaddyApiClientReadTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
             () => rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None));
 
-        Assert.Equal(GoDaddyOperations.GetDomain, thrown.Operation);
+        Assert.Contains(GoDaddyOperations.GetDomain, thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("BODY-MARKER-4711", thrown.Message, StringComparison.Ordinal);
     }
 
@@ -101,7 +101,7 @@ public sealed class GoDaddyApiClientReadTests
 
     /// <summary>
     /// The agreements are asked for the top level domain with the privacy and transfer flags, and blank keys are
-    /// dropped.
+    /// dropped from the list.
     /// </summary>
     [Fact]
     public async Task GetAgreementKeysAsync_Answer_ListsTheKeysThatArePresent()
@@ -149,6 +149,28 @@ public sealed class GoDaddyApiClientReadTests
         Assert.Equal(RegistrarDnsRecordType.Mx, records[1].Type);
         Assert.Equal(10, records[1].Priority);
         Assert.All(records, record => Assert.Null(record.Id));
+    }
+
+    /// <summary>A list that holds a JSON null is not the documented shape, so the read throws.</summary>
+    [Fact]
+    public async Task GetAgreementKeysAsync_NullElement_Throws()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.OK, "[{\"agreementKey\":\"DNRA\"},null]");
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.GetAgreementKeysAsync(rig.Connection, "com", false, false, CancellationToken.None));
+    }
+
+    /// <summary>A zone that holds a JSON null is not the documented shape, so the read throws.</summary>
+    [Fact]
+    public async Task GetRecordsAsync_NullElement_Throws()
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.OK,
+            "[{\"type\":\"A\",\"name\":\"www\",\"data\":\"192.0.2.1\",\"ttl\":600},null]");
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.GetRecordsAsync(rig.Connection, rig.Domain, CancellationToken.None));
     }
 
     /// <summary>The list of domains asks for one domain, which is enough to prove the key pair works.</summary>

@@ -182,9 +182,9 @@ public sealed class GoDaddySettingsTests
         Assert.Equal(HttpMethod.Delete, change.Method);
     }
 
-    /// <summary>Buying privacy without a consent address is refused for access and nothing is bought.</summary>
+    /// <summary>Buying privacy without a consent address is refused with the generic reason, unsent.</summary>
     [Fact]
-    public async Task SetWhoisPrivacyAsync_OnWithoutAConsentAddress_IsRefusedForAccess()
+    public async Task SetWhoisPrivacyAsync_OnWithoutAConsentAddress_IsRefusedWithTheGenericReason()
     {
         var harness = new GoDaddyHarness();
         harness.Hold(Name);
@@ -192,7 +192,7 @@ public sealed class GoDaddySettingsTests
 
         var result = await harness.Plugin.SetWhoisPrivacyAsync(context, CancellationToken.None);
 
-        Assert.Equal(RegistrarRefusalReason.AccessDenied, result.Reason);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
         Assert.Empty(harness.Server.Changes);
     }
 

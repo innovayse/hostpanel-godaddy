@@ -4,9 +4,9 @@ using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Architecture;
 
 /// <summary>
-/// The rules of the house that the compiler does not enforce, read from the source files themselves: line endings,
-/// line length, the order of the usings, and the few calls that are never allowed. A test proves it bites by running
-/// the same rule on a text that breaks it.
+/// The rules of the house that the compiler does not enforce, read from the source files themselves: line endings, line
+/// length, the order of the usings, and the few calls that are never allowed. A test proves it bites by running the
+/// same rule on a text that breaks it.
 /// </summary>
 public sealed partial class SourceRulesTests
 {

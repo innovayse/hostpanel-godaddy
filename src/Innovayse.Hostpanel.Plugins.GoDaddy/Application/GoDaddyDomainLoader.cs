@@ -29,25 +29,12 @@ internal sealed class GoDaddyDomainLoader
     /// The domain, or the failure: access denied for an account that is not configured, not found for a name that
     /// cannot be a domain or a domain the account does not hold, or the refusal of GoDaddy.
     /// </returns>
-    public async Task<GoDaddyLoaded<GoDaddyDomainInfo>> LoadDomainAsync(
+    public Task<GoDaddyLoaded<GoDaddyDomainInfo>> LoadDomainAsync(
         RegistrarConnection raw,
         RegistrarDomain domain,
         CancellationToken ct)
     {
-        if (GoDaddyConnection.TryCreate(raw) is not { } connection)
-        {
-            return GoDaddyLoaded<GoDaddyDomainInfo>.Failed(GoDaddyFailure.AccessDenied);
-        }
-
-        if (GoDaddyDomainName.TryParse(domain.Name) is not { } name)
-        {
-            return GoDaddyLoaded<GoDaddyDomainInfo>.Failed(GoDaddyFailure.NotFound);
-        }
-
-        var reply = await _api.GetDomainAsync(connection, name, ct);
-        return reply.Failure is { } failure
-            ? GoDaddyLoaded<GoDaddyDomainInfo>.Failed(failure)
-            : GoDaddyLoaded<GoDaddyDomainInfo>.Found(connection, name, reply.Value);
+        return LoadAsync(raw, domain, (connection, name) => _api.GetDomainAsync(connection, name, ct));
     }
 
     /// <summary>Reads the DNS records GoDaddy holds for a domain.</summary>
@@ -55,24 +42,39 @@ internal sealed class GoDaddyDomainLoader
     /// <param name="domain">The domain the host names.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The records, or the failure, as for <see cref="LoadDomainAsync"/>.</returns>
-    public async Task<GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>> LoadZoneAsync(
+    public Task<GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>> LoadZoneAsync(
         RegistrarConnection raw,
         RegistrarDomain domain,
         CancellationToken ct)
     {
+        return LoadAsync(raw, domain, (connection, name) => _api.GetRecordsAsync(connection, name, ct));
+    }
+
+    /// <summary>Checks the account and the name, and then reads what the account holds with the given call.</summary>
+    /// <typeparam name="T">What the call reads.</typeparam>
+    /// <param name="raw">The account as the host hands it over.</param>
+    /// <param name="domain">The domain the host names.</param>
+    /// <param name="read">Reads from GoDaddy with the checked account and the checked name.</param>
+    /// <returns>What was read, or the failure.</returns>
+    private static async Task<GoDaddyLoaded<T>> LoadAsync<T>(
+        RegistrarConnection raw,
+        RegistrarDomain domain,
+        Func<GoDaddyConnection, GoDaddyDomainName, Task<GoDaddyReply<T>>> read)
+        where T : class
+    {
         if (GoDaddyConnection.TryCreate(raw) is not { } connection)
         {
-            return GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>.Failed(GoDaddyFailure.AccessDenied);
+            return GoDaddyLoaded<T>.Failed(GoDaddyFailure.AccessDenied);
         }
 
         if (GoDaddyDomainName.TryParse(domain.Name) is not { } name)
         {
-            return GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>.Failed(GoDaddyFailure.NotFound);
+            return GoDaddyLoaded<T>.Failed(GoDaddyFailure.NotFound);
         }
 
-        var reply = await _api.GetRecordsAsync(connection, name, ct);
+        var reply = await read(connection, name);
         return reply.Failure is { } failure
-            ? GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>.Failed(failure)
-            : GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>.Found(connection, name, reply.Value);
+            ? GoDaddyLoaded<T>.Failed(failure)
+            : GoDaddyLoaded<T>.Found(connection, name, reply.Value);
     }
 }

@@ -11,27 +11,22 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 /// <param name="Secret">The API secret. Sent in the authorization header and nowhere else.</param>
 /// <param name="ConsentAddress">The address recorded as the one that accepted the agreements, or null.</param>
 /// <param name="BaseUri">The address of the API of the environment the test mode asked for, with an empty path.</param>
-internal sealed record GoDaddyConnection(
-    string Key,
-    string Secret,
-    string? ConsentAddress,
-    Uri BaseUri)
+internal sealed record GoDaddyConnection(string Key, string Secret, string? ConsentAddress, Uri BaseUri)
 {
-    /// <summary>The mask printed instead of a secret.</summary>
-    private const string Mask = "***";
-
     /// <summary>The number of dots in a dotted IPv4 address.</summary>
     private const int Ipv4Dots = 3;
 
     /// <summary>
     /// Builds the connection from what the host saved. A connection that cannot be used is refused here, so no call is
     /// sent with half an account, with a header that could carry more than the credentials, or to the wrong
-    /// environment.
+    /// environment. The consent address is not part of that check: it is null when none was saved, and only a purchase
+    /// needs it.
     /// </summary>
     /// <param name="connection">The account as the host hands it over. The key arrives as the account name.</param>
     /// <returns>
-    /// The connection, or null when the key or the secret is missing or has a character outside letters, digits,
-    /// hyphen and underscore, or when the saved address is not the API of the environment the test mode asks for.
+    /// The connection, or null when the key or the secret is missing or has a character outside letters, digits, hyphen
+    /// and underscore, or when the saved address is not the API of the environment the test mode asks for. The consent
+    /// address of the connection is null when the saved one is empty or not a full IP address.
     /// </returns>
     public static GoDaddyConnection? TryCreate(RegistrarConnection connection)
     {
@@ -54,7 +49,7 @@ internal sealed record GoDaddyConnection(
     /// <returns>True for 1 to 128 letters, digits, hyphens and underscores.</returns>
     private static bool IsCredential(string text)
     {
-        return text.Length is >= 1 and <= GoDaddyLimits.MaxCredentialLength
+        return text.Length is >= GoDaddyLimits.MinLength and <= GoDaddyLimits.MaxCredentialLength
             && text.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
     }
 
@@ -108,8 +103,8 @@ internal sealed record GoDaddyConnection(
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Key = ").Append(Mask);
-        builder.Append(", Secret = ").Append(Mask);
+        builder.Append("Key = ").Append(GoDaddyMask.Text);
+        builder.Append(", Secret = ").Append(GoDaddyMask.Text);
         builder.Append(", ConsentAddress = ").Append(ConsentAddress);
         builder.Append(", BaseUri = ").Append(BaseUri);
         return true;

@@ -29,9 +29,12 @@ internal static class GoDaddyRecordMapper
     private const string Ns = "NS";
 
     /// <summary>Gets the word GoDaddy uses for a record type.</summary>
-    /// <param name="type">The record type.</param>
-    /// <returns>The word, or null for a type the plugin cannot write.</returns>
-    public static string? WordOf(RegistrarDnsRecordType type)
+    /// <param name="type">The record type, one the plugin can write.</param>
+    /// <returns>The word.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The type cannot be written: a service record needs a port and a weight the contract has no member for.
+    /// </exception>
+    public static string WordOf(RegistrarDnsRecordType type)
     {
         return type switch
         {
@@ -41,7 +44,7 @@ internal static class GoDaddyRecordMapper
             RegistrarDnsRecordType.Mx => Mx,
             RegistrarDnsRecordType.Txt => Txt,
             RegistrarDnsRecordType.Ns => Ns,
-            _ => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "The plugin cannot write this type."),
         };
     }
 
@@ -78,12 +81,7 @@ internal static class GoDaddyRecordMapper
     /// <exception cref="ArgumentOutOfRangeException">The type of the record cannot be written.</exception>
     public static GoDaddyRecordWire ToWire(RegistrarDnsRecord record)
     {
-        return new GoDaddyRecordWire(
-            WordOrThrow(record),
-            record.Host,
-            record.Value,
-            TtlOf(record),
-            PriorityOf(record));
+        return new GoDaddyRecordWire(WordOf(record.Type), record.Host, record.Value, TtlOf(record), PriorityOf(record));
     }
 
     /// <summary>Writes a record of a set that is replaced as a whole.</summary>
@@ -92,16 +90,6 @@ internal static class GoDaddyRecordMapper
     public static GoDaddyRecordItemWire ToItem(RegistrarDnsRecord record)
     {
         return new GoDaddyRecordItemWire(record.Value, TtlOf(record), PriorityOf(record));
-    }
-
-    /// <summary>Gets the type word of a record that is about to be written.</summary>
-    /// <param name="record">The record.</param>
-    /// <returns>The word.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The type of the record cannot be written.</exception>
-    public static string WordOrThrow(RegistrarDnsRecord record)
-    {
-        return WordOf(record.Type)
-            ?? throw new ArgumentOutOfRangeException(nameof(record), record.Type, "The plugin cannot write this type.");
     }
 
     /// <summary>Gets the time to live to send.</summary>
