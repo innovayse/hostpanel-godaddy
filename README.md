@@ -8,7 +8,7 @@ the GoDaddy Domains API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `godaddy`, type `Registrar`, capability `registrarOperations`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.6.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 

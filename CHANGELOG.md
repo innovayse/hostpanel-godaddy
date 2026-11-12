@@ -13,6 +13,18 @@ All notable changes to this plugin are documented here. The format follows
 - The test of the contact members asserts with `Assert.NotNull` that every role holds a contact, instead of using the
   null forgiving operator without a reason.
 
+## [1.0.1] - 2026-11-12
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.7.0, pinned as `[3.7.0]`.
+- The mask printed in place of a secret is `SecretMask.Text` of the SDK. The local `GoDaddyMask` is deleted.
+- The call to GoDaddy uses `PluginHttp` of the SDK for the send, the bounded read of the body and the check of the
+  final host, instead of a hand-written read, host check and deadline. A refused or dropped connection arrives as a
+  `PluginHttpException` with the `Transport` fault, which is mapped to the plugin's own errors in one place. The
+  deadline still covers the whole call.
+- The tests run `PluginHttpContract.AssertRedirectIsNotFollowedAsync` on the transport.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added

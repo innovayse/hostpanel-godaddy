@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
@@ -37,11 +39,11 @@ internal sealed class GoDaddyHttp
     /// <summary>The header that carries the tracking id of a call.</summary>
     private const string RequestIdHeader = "X-Request-Id";
 
-    /// <summary>The size of the chunk the body is read in.</summary>
-    private const int ReadChunkBytes = 8192;
-
     /// <summary>The host's transport, the only way the plugin reaches GoDaddy.</summary>
     private readonly IPanelTransport _transport;
+
+    /// <summary>The bounded send and read the SDK provides, on the clock the deadline runs on.</summary>
+    private readonly PluginHttp _http;
 
     /// <summary>The longest a whole call may take.</summary>
     private readonly TimeSpan _deadline;
@@ -56,6 +58,7 @@ internal sealed class GoDaddyHttp
     public GoDaddyHttp(IPanelTransport transport, TimeSpan deadline, TimeProvider time)
     {
         _transport = transport;
+        _http = new PluginHttp(time);
         _deadline = deadline;
         _time = time;
     }
@@ -77,15 +80,14 @@ internal sealed class GoDaddyHttp
     public async Task<GoDaddyHttpReply> SendAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
     {
         var requestId = Guid.NewGuid().ToString("N");
-        using var deadline = new CancellationTokenSource(_deadline, _time);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        var started = _time.GetTimestamp();
         try
         {
             // The client is not disposed: the host owns the connection pool behind it.
             var client = _transport.CreateClient();
             using var request = Build(connection, call, requestId);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            RequireEnvironmentHost(connection, call.Operation, response);
+            using var response = await _http.SendAsync(client, request, Remaining(started), ct);
+            PluginHttp.EnsureFinalHost(response, connection.BaseUri);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 throw new GoDaddyUnavailableException(
@@ -104,42 +106,50 @@ internal sealed class GoDaddyHttp
                     requestId);
             }
 
-            var body = await ReadBodyAsync(call.Operation, response.Content, limit.Token);
-            return new GoDaddyHttpReply(response.StatusCode, body);
+            var bytes = await _http.ReadBoundedAsync(
+                response,
+                GoDaddyLimits.MaxResponseBytes,
+                Remaining(started),
+                ct);
+            return new GoDaddyHttpReply(response.StatusCode, Encoding.UTF8.GetString(bytes));
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        catch (PluginHttpException exception)
         {
-            // An answer that breaks off while its body is read is an IOException, not an HttpRequestException.
-            throw new GoDaddyUnavailableException(call.Operation, GoDaddyUnavailableKind.Unreachable, null, requestId);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new GoDaddyUnavailableException(call.Operation, GoDaddyUnavailableKind.Timeout, null, requestId);
+            throw Translate(exception, call.Operation, requestId);
         }
     }
 
-    /// <summary>
-    /// Refuses an answer that did not come from the host, scheme and port of the environment. The transport may follow
-    /// a redirect, and the body of another host, or of the same host over a plain connection, is not GoDaddy's.
-    /// </summary>
-    /// <param name="connection">The account, which names the host.</param>
-    /// <param name="operation">The name of the operation.</param>
-    /// <param name="response">The answer.</param>
-    /// <exception cref="GoDaddyUnexpectedReplyException">The answer came from another address.</exception>
-    private static void RequireEnvironmentHost(
-        GoDaddyConnection connection,
-        string operation,
-        HttpResponseMessage response)
+    /// <summary>Works out how much of the deadline of the call is left.</summary>
+    /// <param name="started">The timestamp of the clock when the call began.</param>
+    /// <returns>The time left, at least one tick, so a spent deadline fails the next step as a timeout.</returns>
+    private TimeSpan Remaining(long started)
     {
-        var origin = response.RequestMessage?.RequestUri;
-        var expected = connection.BaseUri;
-        if (origin is null
-            || !string.Equals(origin.Host, expected.Host, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(origin.Scheme, expected.Scheme, StringComparison.OrdinalIgnoreCase)
-            || origin.Port != expected.Port)
+        var left = _deadline - _time.GetElapsedTime(started);
+        return left > TimeSpan.Zero ? left : TimeSpan.FromTicks(1);
+    }
+
+    /// <summary>Maps the fault of the SDK's HTTP helper to the plugin's own error, in this one place.</summary>
+    /// <param name="exception">The fault; its message has no address, query or header.</param>
+    /// <param name="operation">The name of the operation.</param>
+    /// <param name="requestId">The tracking id of the call.</param>
+    /// <returns>The exception to throw, without the fault as its cause.</returns>
+    private static Exception Translate(PluginHttpException exception, string operation, string requestId)
+    {
+        return exception.Fault switch
         {
-            throw new GoDaddyUnexpectedReplyException(operation, "the answer did not come from the API host");
-        }
+            PluginHttpFault.TooLarge => new GoDaddyUnexpectedReplyException(
+                operation,
+                "the answer is longer than the limit"),
+            PluginHttpFault.UnexpectedHost => new GoDaddyUnexpectedReplyException(
+                operation,
+                "the answer did not come from the API host"),
+            PluginHttpFault.TimedOut => new GoDaddyUnavailableException(
+                operation,
+                GoDaddyUnavailableKind.Timeout,
+                null,
+                requestId),
+            _ => new GoDaddyUnavailableException(operation, GoDaddyUnavailableKind.Unreachable, null, requestId),
+        };
     }
 
     /// <summary>Builds the request of a call.</summary>
@@ -164,40 +174,5 @@ internal sealed class GoDaddyHttp
         }
 
         return request;
-    }
-
-    /// <summary>Reads the body of an answer, and stops as soon as it is longer than the limit.</summary>
-    /// <param name="operation">The name of the operation.</param>
-    /// <param name="content">The content of the answer.</param>
-    /// <param name="ct">The token that carries the deadline.</param>
-    /// <returns>The body as text.</returns>
-    /// <exception cref="GoDaddyUnexpectedReplyException">
-    /// The body is announced as longer than the limit, or turns out to be.
-    /// </exception>
-    private static async Task<string> ReadBodyAsync(string operation, HttpContent content, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > GoDaddyLimits.MaxResponseBytes)
-        {
-            throw new GoDaddyUnexpectedReplyException(operation, "the answer is longer than the limit");
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        while (true)
-        {
-            var read = await stream.ReadAsync(chunk.AsMemory(), ct);
-            if (read == 0)
-            {
-                return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-            }
-
-            if (buffer.Length + read > GoDaddyLimits.MaxResponseBytes)
-            {
-                throw new GoDaddyUnexpectedReplyException(operation, "the answer is longer than the limit");
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
@@ -358,5 +359,17 @@ public sealed class GoDaddyHttpTests
         var reply = await Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None);
 
         Assert.Equal(body.Length, reply.Body.Length);
+    }
+
+    /// <summary>
+    /// The transport the plugin sends through does not follow a redirect, which is the rule of the SDK's contract, so
+    /// a credential is never sent on to the address an answer names.
+    /// </summary>
+    [Fact]
+    public async Task Transport_RedirectAnswer_IsNotFollowed()
+    {
+        using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(new FakeTransport(handler).CreateClient);
     }
 }
