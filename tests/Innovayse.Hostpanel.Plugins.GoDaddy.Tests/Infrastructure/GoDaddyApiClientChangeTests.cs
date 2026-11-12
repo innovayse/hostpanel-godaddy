@@ -167,9 +167,11 @@ public sealed class GoDaddyApiClientChangeTests
         var body = JsonNode.Parse(rig.OnlyRequest().Body)?.AsObject();
         Assert.NotNull(body);
         string[] members = ["addressMailing", "email", "nameFirst", "nameLast", "organization", "phone"];
-        Assert.All(
-            body,
-            role => Assert.All(role.Value!.AsObject(), member => Assert.Contains(member.Key, members)));
+        foreach (var (_, contact) in body)
+        {
+            Assert.NotNull(contact);
+            Assert.All(contact.AsObject(), member => Assert.Contains(member.Key, members));
+        }
     }
 
     /// <summary>Records are added with a patch, as a list of records with their type and name.</summary>

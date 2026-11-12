@@ -218,6 +218,34 @@ The marketplace pictures in `screenshots/` are rendered from the SVG sources in 
 
 Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
 
+### Refreshing the status words
+
+The status words are copied by hand from the `statuses` filter of `GET /v1/domains` in the published Domains v1 OpenAPI
+file, `https://developer.godaddy.com/openapi/domains-v1.json`. No test reads that file, because no test uses the
+network, so a change in it goes unseen until someone compares. Compare before every release, and whenever GoDaddy
+announces a change to the domain statuses. This command prints the words one to a line (add `| wc -l` for the count, 225
+on 2026-11-12):
+
+```bash
+curl -s https://developer.godaddy.com/openapi/domains-v1.json \
+  | jq -r '.paths["/v1/domains"].get.parameters[] | select(.name == "statuses") | .schema.items.enum[]'
+```
+
+When a word or the count differs from the tables, change these together:
+
+1. The tables in `tests/Innovayse.Hostpanel.Plugins.GoDaddy.Tests/Support/DocumentedStatusWords.cs`: a new word goes
+   into `FailedWords` when it ends an order or takes the domain out of the account, and into `PendingWords` otherwise; a
+   word that is gone is deleted from its table.
+2. `src/Innovayse.Hostpanel.Plugins.GoDaddy/Domain/GoDaddyStatusWords.cs`, only for a new terminal word that does not
+   start with `FAILED_`, `CANCELLED_` or `UPDATED_OWNERSHIP_`: add it to the words of that class that are failed by
+   their full name.
+3. `DocumentedWords` in `GoDaddyStatusWordsTests`: the new count. `DocumentedWords_AreAllPlacedInATable` fails while the
+   tables, with the active word, and the count disagree, and `Parse_DocumentedTerminalWord_IsFailed` fails for a
+   terminal word the source does not read as failed.
+4. The counts written in prose: the "Status words" section above (the total, the terminal words and the others) and the
+   summaries of `GoDaddyStatusWords` and `DocumentedStatusWords`.
+5. A `CHANGELOG.md` entry under `[Unreleased]`.
+
 ## Brand assets
 
 The GoDaddy name and logo belong to their owner and are used here only to identify the integration. The logo comes from
