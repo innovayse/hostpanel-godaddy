@@ -15,9 +15,10 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 /// <para>
 /// The whole call, from the first byte sent to the last byte read, runs under one deadline, and an answer longer than
 /// <see cref="GoDaddyLimits.MaxResponseBytes"/>, announced or read, is not read to the end. An answer that did not come
-/// from the host of the environment, for example after a redirect, is not trusted. Rate limiting (429), a server error
-/// (5xx), a missed deadline and a transport failure leave the result unknown, so they throw; nothing here retries,
-/// because the host retries an operation and every operation is idempotent.
+/// from the host, scheme and port of the environment, for example after a redirect, is not trusted. Rate limiting
+/// (429), a server error (5xx), a missed deadline and a transport failure, before or while the body is read, leave the
+/// result unknown, so they throw; nothing here retries, because the host retries an operation and every operation is
+/// idempotent.
 /// </para>
 /// <para>
 /// The key pair is sent as <c>sso-key</c>. The documentation still supports that credential for the Domains v1 API this
@@ -65,11 +66,12 @@ internal sealed class GoDaddyHttp
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The status and the body of an answer that is not rate limiting and not a server error.</returns>
     /// <exception cref="GoDaddyUnavailableException">
-    /// GoDaddy limited the rate, failed, could not be reached, or did not finish the answer before the deadline. The
-    /// cause of a transport failure is not kept, because its text can carry the address that was called.
+    /// GoDaddy limited the rate, failed, could not be reached, broke off the answer, or did not finish the answer
+    /// before the deadline. The cause of a transport failure is not kept, because its text can carry the address that
+    /// was called.
     /// </exception>
     /// <exception cref="GoDaddyUnexpectedReplyException">
-    /// The answer is longer than the limit, or did not come from the host of the environment.
+    /// The answer is longer than the limit, or did not come from the host, scheme and port of the environment.
     /// </exception>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
     public async Task<GoDaddyHttpReply> SendAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
@@ -105,8 +107,9 @@ internal sealed class GoDaddyHttp
             var body = await ReadBodyAsync(call.Operation, response.Content, limit.Token);
             return new GoDaddyHttpReply(response.StatusCode, body);
         }
-        catch (HttpRequestException)
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
+            // An answer that breaks off while its body is read is an IOException, not an HttpRequestException.
             throw new GoDaddyUnavailableException(call.Operation, GoDaddyUnavailableKind.Unreachable, null, requestId);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -116,20 +119,24 @@ internal sealed class GoDaddyHttp
     }
 
     /// <summary>
-    /// Refuses an answer that did not come from the host of the environment. The transport may follow a redirect, and
-    /// the body of another host is not GoDaddy's.
+    /// Refuses an answer that did not come from the host, scheme and port of the environment. The transport may follow
+    /// a redirect, and the body of another host, or of the same host over a plain connection, is not GoDaddy's.
     /// </summary>
     /// <param name="connection">The account, which names the host.</param>
     /// <param name="operation">The name of the operation.</param>
     /// <param name="response">The answer.</param>
-    /// <exception cref="GoDaddyUnexpectedReplyException">The answer came from another host.</exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">The answer came from another address.</exception>
     private static void RequireEnvironmentHost(
         GoDaddyConnection connection,
         string operation,
         HttpResponseMessage response)
     {
-        var host = response.RequestMessage?.RequestUri?.Host;
-        if (!string.Equals(host, connection.BaseUri.Host, StringComparison.OrdinalIgnoreCase))
+        var origin = response.RequestMessage?.RequestUri;
+        var expected = connection.BaseUri;
+        if (origin is null
+            || !string.Equals(origin.Host, expected.Host, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(origin.Scheme, expected.Scheme, StringComparison.OrdinalIgnoreCase)
+            || origin.Port != expected.Port)
         {
             throw new GoDaddyUnexpectedReplyException(operation, "the answer did not come from the API host");
         }

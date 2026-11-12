@@ -46,8 +46,6 @@ public sealed class GoDaddyApiClientChangeTests
             Assert.Equal("jane.doe@example.test", (string?)body?[role]?["email"]);
             Assert.Equal("US", (string?)body?[role]?["addressMailing"]?["country"]);
             Assert.Equal("1 Example Street", (string?)body?[role]?["addressMailing"]?["address1"]);
-            Assert.False((bool?)body?[role]?["exposeWhois"]);
-            Assert.False((bool?)body?[role]?["exposeRegistrantOrganization"]);
         }
     }
 
@@ -157,11 +155,10 @@ public sealed class GoDaddyApiClientChangeTests
     }
 
     /// <summary>
-    /// Every contact sent carries the two WHOIS flags the v1 contact schema requires, both off, in the contacts of a
-    /// change as well as in those of a registration.
+    /// Every contact sent holds only members of the v1 contact schema, which has no WHOIS flag.
     /// </summary>
     [Fact]
-    public async Task ChangeContactsAsync_Contact_CarriesTheRequiredWhoisFlagsOff()
+    public async Task ChangeContactsAsync_Contact_CarriesOnlyMembersOfTheContactSchema()
     {
         var rig = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
 
@@ -169,13 +166,10 @@ public sealed class GoDaddyApiClientChangeTests
 
         var body = JsonNode.Parse(rig.OnlyRequest().Body)?.AsObject();
         Assert.NotNull(body);
+        string[] members = ["addressMailing", "email", "nameFirst", "nameLast", "organization", "phone"];
         Assert.All(
             body,
-            role =>
-            {
-                Assert.False((bool?)role.Value?["exposeWhois"]);
-                Assert.False((bool?)role.Value?["exposeRegistrantOrganization"]);
-            });
+            role => Assert.All(role.Value!.AsObject(), member => Assert.Contains(member.Key, members)));
     }
 
     /// <summary>Records are added with a patch, as a list of records with their type and name.</summary>

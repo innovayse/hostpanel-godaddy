@@ -144,13 +144,15 @@ public sealed class GoDaddyHttpTests
     [Fact]
     public async Task SendAsync_BodyThatStalls_ThrowsUnavailableAtTheDeadline()
     {
+        var stalling = new StallingStream();
         var handler = new ScriptedHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StreamContent(new StallingStream()),
+            Content = new StreamContent(stalling),
         }));
 
         var time = new FakeTimeProvider(GoDaddyHarness.Now);
         var pending = Http(handler, time).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None);
+        await stalling.ReadEntered;
         time.Advance(GoDaddyHarness.Deadline);
 
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(() => pending);
@@ -271,6 +273,59 @@ public sealed class GoDaddyHttpTests
         Assert.Null(thrown.InnerException);
         Assert.DoesNotContain("hidden-host", thrown.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("socket detail", thrown.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A connection that breaks off while the body is read throws as an unavailable GoDaddy without its cause, as a
+    /// failure before the answer does, whether the stream reports it as an I/O failure or as the HTTP kind of one.
+    /// </summary>
+    /// <param name="useHttpFailure">Whether the stream throws the HTTP kind of I/O failure.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendAsync_BodyThatBreaksOff_ThrowsUnavailableWithoutTheCause(bool useHttpFailure)
+    {
+        var inner = new IOException("socket detail");
+        Exception failure = useHttpFailure
+            ? new HttpIOException(HttpRequestError.ResponseEnded, "connection to hidden-host.example.test lost", inner)
+            : new IOException("connection to hidden-host.example.test lost", inner);
+        var handler = new ScriptedHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new FailingStream(failure)),
+        }));
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        Assert.Equal(GoDaddyUnavailableKind.Unreachable, thrown.Kind);
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("hidden-host", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden-host", thrown.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("socket detail", thrown.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An answer from the host of the environment over another scheme or on another port is not GoDaddy's either.
+    /// </summary>
+    /// <param name="scheme">The scheme of the address the answer came from.</param>
+    /// <param name="port">The port of the address the answer came from.</param>
+    [Theory]
+    [InlineData("http", 443)]
+    [InlineData("https", 8443)]
+    public async Task SendAsync_AnswerFromAnotherSchemeOrPort_ThrowsWithoutReadingIt(string scheme, int port)
+    {
+        var handler = new ScriptedHandler((_, _) =>
+        {
+            var response = ScriptedHandler.Reply(HttpStatusCode.OK, BodyMarker);
+            var origin = new UriBuilder(GoDaddyHarness.CheckedConnection().BaseUri) { Scheme = scheme, Port = port };
+            response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, origin.Uri);
+            return Task.FromResult(response);
+        });
+
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+
+        Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -10,11 +10,31 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
-- First release: the GoDaddy registrar plugin for Hostpanel, built on `Hostpanel.Sdk` 3.6.0. It checks availability, registers a domain with the required consent and contacts, renews, transfers in, prepares an outgoing transfer, reads the authorization code, sets nameservers, auto renewal, the registrar lock and the contact, manages DNS records and tests the connection. WHOIS privacy is bought with the registration or the transfer; changing it for a held domain is not supported.
-- Production and the OTE test environment are kept apart: a key pair, an address and the test mode setting that do not agree are refused before anything is sent.
-- A refusal is placed only from the statuses and codes the GoDaddy documentation gives: `DOMAIN_NOT_AVAILABLE`, `INVALID_BODY` with a `contact` field path, a 409 on a registration, and the funding codes `NO_PAYMENT_PROFILE` and `BILLING_DECLINED`, which are an out of funds refusal. Payment required (402), any other status and a 400 or 422 with another code throw instead of being reported as a refusal. A 404 on the read of a domain means the account does not hold it, by its status alone.
-- The status words are the 225 of the documentation. The failed table holds the 12 `FAILED_*` words, the cancelled words, `CONFISCATED`, `EXPIRED_REASSIGNED`, `REVERTED`, `TRANSFERRED_OUT` and the two `UPDATED_OWNERSHIP` words, so an order in one of those states is no longer polled for ever.
-- The answer of a call is refused when it is announced as longer than the limit, when it did not come from the host of the environment, and a transport failure leaves without its cause. Every call carries an `X-Request-Id` tracking id, which an exception of a lost answer names.
-- A registration, a transfer and a contact send the two WHOIS flags the contact schema requires, and need the state and the postal code the documented address requires. A missing consent address is refused as `Other`, not as an access failure, and the connection test no longer needs it.
-- Credentials: the key pair is sent as `sso-key`, which the documentation still supports for the Domains v1 API but marks as deprecated for Domains through 2026 (a personal access token is accepted there too and is required by Domains v3). The plugin keeps `sso-key` until the host can pass a token.
+- First release: the GoDaddy registrar plugin for Hostpanel, built on `Hostpanel.Sdk` 3.6.0. It checks availability,
+  registers a domain with the required consent and contacts, renews, transfers in, prepares an outgoing transfer, reads
+  the authorization code, sets nameservers, auto renewal, the registrar lock and the contact, manages DNS records and
+  tests the connection. WHOIS privacy is bought with the registration or the transfer; changing it for a held domain is
+  not supported.
+- Production and the OTE test environment are kept apart: a key pair, an address and the test mode setting that do not
+  agree are refused before anything is sent.
+- A refusal is placed only from the statuses and codes the GoDaddy documentation gives: `DOMAIN_NOT_AVAILABLE`,
+  `INVALID_BODY` with a `contact` field path, and the funding codes `NO_PAYMENT_PROFILE` and `BILLING_DECLINED`, which
+  are an out of funds refusal. Payment required (402), any other status and a 400 or 422 with another code throw instead
+  of being reported as a refusal. A 404 on the read of a domain means the account does not hold it, by its status alone.
+  A 409 on a registration is read as a taken name; this is an assumption, because the published file documents a 409 for
+  a transfer in and a renewal but not for a registration, and the README lists it for the sandbox.
+- The status words are read against the 225 of the `statuses` filter of `GET /v1/domains` in the published Domains v1
+  OpenAPI file. A word that starts with `FAILED_`, `CANCELLED_` or `UPDATED_OWNERSHIP_`, and `CANCELLED`, `CONFISCATED`,
+  `EXPIRED_REASSIGNED`, `REVERTED`, `TRANSFERRED_OUT` and `UPDATED_OWNERSHIP`, are terminal, so an order in one of those
+  states is no longer polled for ever and a new `FAILED_` word needs no release.
+- The answer of a call is refused when it is announced as longer than the limit, when it did not come from the host,
+  scheme and port of the environment, and a transport failure, also one that breaks off the body, leaves without its
+  cause. Every call carries an `X-Request-Id` tracking id,
+  which an exception of a lost answer names.
+- A registration, a transfer and a contact need the state and the postal code the documented address requires. A missing
+  consent address is refused as `Other`, not as an access failure, and the connection test no longer needs it.
+- Credentials: the key pair is sent as `sso-key`, which the documentation still supports for the Domains v1 API but
+  marks as deprecated for Domains through 2026 (a personal access token is accepted there too and is required by Domains
+  v3). The plugin keeps `sso-key` until the host can pass a token.
 - The icon, cover and screenshots use the official GoDaddy logo, unchanged.
+

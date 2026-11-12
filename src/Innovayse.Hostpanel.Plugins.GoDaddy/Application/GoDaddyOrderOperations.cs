@@ -63,7 +63,8 @@ internal sealed class GoDaddyOrderOperations
     /// <param name="context">The account, the name, the period, the options and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The order, <c>AlreadyApplied</c> for a domain the account holds, or a refusal; a 409 means the name is taken.
+    /// The order, <c>AlreadyApplied</c> for a domain the account holds, or a refusal; a 409 is taken to mean that the
+    /// name is taken (an assumption).
     /// </returns>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RegisterAsync(
         RegistrarRegisterContext context,

@@ -1,8 +1,17 @@
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
-/// <summary>A readable stream that never delivers a byte and only ends when its reader gives up.</summary>
+/// <summary>
+/// A readable stream that never delivers a byte and only ends when its reader gives up, and that tells a test when
+/// the reader has started to wait.
+/// </summary>
 internal sealed class StallingStream : Stream
 {
+    /// <summary>Completes when the first read is entered.</summary>
+    private readonly TaskCompletionSource _readEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Gets a task that completes when the reader is waiting for a byte.</summary>
+    public Task ReadEntered => _readEntered.Task;
+
     /// <inheritdoc/>
     public override bool CanRead => true;
 
@@ -36,6 +45,7 @@ internal sealed class StallingStream : Stream
     /// <inheritdoc/>
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
+        _readEntered.TrySetResult();
         await Task.Delay(Timeout.Infinite, cancellationToken);
         return 0;
     }

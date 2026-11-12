@@ -9,6 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Mapping;
 /// the statuses the Domains API documents for a refusal (400, 401, 403, 404, 409 and 422) and the four codes the
 /// published error guide names (<c>DOMAIN_NOT_AVAILABLE</c>, <c>NO_PAYMENT_PROFILE</c>, <c>BILLING_DECLINED</c> and
 /// <c>INVALID_BODY</c>) are classified; anything else is not a refusal the plugin can act on and is left unclassified.
+/// The published file documents a 409 for a transfer in and a renewal but not for a registration, so reading a 409 on
+/// a registration as a taken name is an assumption, listed in the README for the sandbox.
 /// </summary>
 internal static class GoDaddyFailures
 {

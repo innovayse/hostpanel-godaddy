@@ -123,6 +123,26 @@ public sealed class GoDaddyConnectionTestTests
         Assert.DoesNotContain(MessageMarker, line, StringComparison.Ordinal);
     }
 
+    /// <summary>An answer that breaks off while its body is read is unreachable, and the plugin never throws.</summary>
+    [Fact]
+    public async Task TestConnectionAsync_BodyThatBreaksOff_IsUnreachable()
+    {
+        var handler = new ScriptedHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new FailingStream(new IOException(MessageMarker))),
+        }));
+        var logger = new RecordingLogger<GoDaddyRegistrarPlugin>();
+        var plugin = PluginOver(handler, logger, new FakeTimeProvider(GoDaddyHarness.Now));
+
+        var result = await plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        var line = Assert.Single(logger.MessagesAt(LogLevel.Warning));
+        Assert.DoesNotContain(MessageMarker, line, StringComparison.Ordinal);
+    }
+
     /// <summary>A GoDaddy that does not answer before the deadline is unreachable.</summary>
     [Fact]
     public async Task TestConnectionAsync_NoAnswerBeforeTheDeadline_IsUnreachable()

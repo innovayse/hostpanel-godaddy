@@ -1,9 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
 /// <summary>
-/// The status words of a domain as the Domains v1 documentation lists them (the filter of the domain list names all of
-/// them), split by what the plugin does with each. A word that is added to the documentation has to be placed in one of
-/// the two tables here, or the test of the table says so.
+/// The status words of a domain as the published Domains v1 OpenAPI file lists them (the <c>statuses</c> filter of
+/// <c>GET /v1/domains</c> names all 225), split by what the plugin does with each. A word that is added to the file has
+/// to be placed in one of the two tables here, or the test of the table says so.
 /// </summary>
 internal static class DocumentedStatusWords
 {
