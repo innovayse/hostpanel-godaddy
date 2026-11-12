@@ -6,6 +6,13 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README tells how to refresh the status words and their count, which are copied by hand from the published Domains
+  v1 OpenAPI file: the address of the file, the command that lists the words and the places to change together.
+- The test of the contact members asserts with `Assert.NotNull` that every role holds a contact, instead of using the
+  null forgiving operator without a reason.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added
