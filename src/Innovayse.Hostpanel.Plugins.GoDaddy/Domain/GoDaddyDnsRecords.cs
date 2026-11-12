@@ -85,15 +85,6 @@ internal static class GoDaddyDnsRecords
         return Same(held, wanted) && (wanted.Ttl == 0 || held.Ttl == wanted.Ttl);
     }
 
-    /// <summary>Picks the records of one set.</summary>
-    /// <param name="records">The records of the zone.</param>
-    /// <param name="like">A record of the set.</param>
-    /// <returns>The records with the same type and name, in their order.</returns>
-    public static List<RegistrarDnsRecord> SetOf(IEnumerable<RegistrarDnsRecord> records, RegistrarDnsRecord like)
-    {
-        return records.Where(record => InSameSet(record, like)).ToList();
-    }
-
     /// <summary>Builds the set that results from changing one record of it.</summary>
     /// <param name="set">The set as the registrar holds it.</param>
     /// <param name="current">The record to replace.</param>

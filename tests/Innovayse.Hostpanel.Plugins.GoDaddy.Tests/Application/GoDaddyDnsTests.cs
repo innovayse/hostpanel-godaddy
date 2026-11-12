@@ -6,7 +6,7 @@ using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Application;
 
 /// <summary>
-/// DNS records: GoDaddy edits a zone by sets, so each change reads the zone and writes the set that results.
+/// DNS records: GoDaddy edits a zone by sets, so each change reads the set it touches and writes the set that results.
 /// </summary>
 public sealed class GoDaddyDnsTests
 {
@@ -54,6 +54,45 @@ public sealed class GoDaddyDnsTests
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(2, result.Value?.Count);
         Assert.Equal(10, result.Value?[1].Priority);
+    }
+
+    /// <summary>
+    /// A change reads only the set it touches, with the documented read of one type and name, and never the whole zone.
+    /// </summary>
+    [Fact]
+    public async Task AddDnsRecordAsync_Record_ReadsOnlyItsSetBeforeWriting()
+    {
+        var harness = WithZone(new FakeRecord("A", "api", "192.0.2.7", 600));
+        var context = new RegistrarDnsRecordContext(
+            harness.Connection(),
+            harness.DomainOf(Name),
+            Record(RegistrarDnsRecordType.A, "www", "192.0.2.1"));
+
+        await harness.Plugin.AddDnsRecordAsync(context, CancellationToken.None);
+
+        var calls = harness.Server.Requests.Select(request => request.Method + " " + request.PathAndQuery);
+        Assert.Equal(
+            new[] { "GET /v1/domains/example.com/records/A/www", "PATCH /v1/domains/example.com/records" },
+            calls);
+    }
+
+    /// <summary>A record that moves to another set reads both sets and not the zone.</summary>
+    [Fact]
+    public async Task UpdateDnsRecordAsync_RecordThatChangesItsName_ReadsBothSets()
+    {
+        var harness = WithZone(new FakeRecord("A", "www", "192.0.2.1", 600));
+        var context = new RegistrarDnsRecordUpdateContext(
+            harness.Connection(),
+            harness.DomainOf(Name),
+            Record(RegistrarDnsRecordType.A, "www", "192.0.2.1"),
+            Record(RegistrarDnsRecordType.A, "api", "192.0.2.1"));
+
+        await harness.Plugin.UpdateDnsRecordAsync(context, CancellationToken.None);
+
+        var reads = harness.Server.Requests.Where(request => request.Method == HttpMethod.Get);
+        Assert.Equal(
+            new[] { "/v1/domains/example.com/records/A/www", "/v1/domains/example.com/records/A/api" },
+            reads.Select(request => request.PathAndQuery));
     }
 
     /// <summary>A record that is already in the zone is not added again.</summary>

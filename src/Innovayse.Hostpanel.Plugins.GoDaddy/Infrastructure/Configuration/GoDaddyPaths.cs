@@ -59,22 +59,6 @@ internal static class GoDaddyPaths
         return Domain(name) + "/transfer";
     }
 
-    /// <summary>Gets the path of the WHOIS privacy of a domain.</summary>
-    /// <param name="name">The checked domain name.</param>
-    /// <returns>The path.</returns>
-    public static string Privacy(string name)
-    {
-        return Domain(name) + "/privacy";
-    }
-
-    /// <summary>Gets the path that buys the WHOIS privacy of a domain.</summary>
-    /// <param name="name">The checked domain name.</param>
-    /// <returns>The path.</returns>
-    public static string PrivacyPurchase(string name)
-    {
-        return Privacy(name) + "/purchase";
-    }
-
     /// <summary>Gets the path of the records of a zone.</summary>
     /// <param name="name">The checked domain name.</param>
     /// <returns>The path.</returns>

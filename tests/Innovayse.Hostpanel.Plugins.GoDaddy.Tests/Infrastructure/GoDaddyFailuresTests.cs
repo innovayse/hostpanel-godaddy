@@ -81,18 +81,27 @@ public sealed class GoDaddyFailuresTests
         Assert.Null(GoDaddyFailures.Classify(error, false));
     }
 
-    /// <summary>The codes of a purchase that cannot be made map to their failures.</summary>
+    /// <summary>The one purchase code of the error guide, a name someone else registered, is a taken domain.</summary>
     [Fact]
-    public void Classify_PurchaseCodes_MapToTheirFailures()
+    public void Classify_DomainNotAvailable_IsDomainUnavailable()
     {
         Assert.Equal(
             GoDaddyFailure.DomainUnavailable,
             Classify(HttpStatusCode.UnprocessableEntity, "DOMAIN_NOT_AVAILABLE"));
-        Assert.Equal(
-            GoDaddyFailure.DomainUnavailable,
-            Classify(HttpStatusCode.UnprocessableEntity, "UNAVAILABLE_DOMAIN"));
-        Assert.Equal(GoDaddyFailure.DomainUnavailable, Classify(HttpStatusCode.Conflict, "DUPLICATE_DOMAIN"));
-        Assert.Equal(GoDaddyFailure.TldNotSupported, Classify(HttpStatusCode.UnprocessableEntity, "UNAVAILABLE_TLD"));
+    }
+
+    /// <summary>
+    /// A code the error guide does not name is not a refusal the plugin can act on, even if an earlier API used it.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    [Theory]
+    [InlineData("UNAVAILABLE_DOMAIN")]
+    [InlineData("DUPLICATE_DOMAIN")]
+    [InlineData("UNAVAILABLE_TLD")]
+    public void Classify_CodeTheErrorGuideDoesNotName_IsNotClassified(string code)
+    {
+        Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, code));
+        Assert.Null(Classify(HttpStatusCode.BadRequest, code));
     }
 
     /// <summary>A conflict without a code the plugin knows says the state of the domain does not allow it.</summary>
@@ -103,14 +112,25 @@ public sealed class GoDaddyFailuresTests
         Assert.Equal(GoDaddyFailure.StateConflict, Classify(HttpStatusCode.Conflict, "SOMETHING_ELSE"));
     }
 
-    /// <summary>The path of the field an invalid body names tells which part was rejected.</summary>
+    /// <summary>The path of a contact field an invalid body names tells that a contact was rejected.</summary>
     [Fact]
-    public void Classify_InvalidBodyFieldPath_NamesThePartThatWasRejected()
+    public void Classify_InvalidBodyContactPath_IsContactInvalid()
     {
         Assert.Equal(GoDaddyFailure.ContactInvalid, ClassifyFields("INVALID_BODY", "contactRegistrant.nameFirst"));
         Assert.Equal(GoDaddyFailure.ContactInvalid, ClassifyFields("INVALID_BODY", "contactTech.addressMailing.city"));
-        Assert.Equal(GoDaddyFailure.NameserverInvalid, ClassifyFields("INVALID_BODY", "nameServers[1]"));
-        Assert.Equal(GoDaddyFailure.EppCodeInvalid, ClassifyFields("INVALID_BODY", "authCode"));
+    }
+
+    /// <summary>
+    /// The nameserver and the authorization code paths are not documented, so a body that names them is a generic
+    /// rejection, and a contact path without the documented code counts for nothing.
+    /// </summary>
+    [Fact]
+    public void Classify_PathsTheDocsDoNotGive_AreAGenericRejectionOrNothing()
+    {
+        Assert.Equal(GoDaddyFailure.InvalidRequest, ClassifyFields("INVALID_BODY", "nameServers[1]"));
+        Assert.Equal(GoDaddyFailure.InvalidRequest, ClassifyFields("INVALID_BODY", "authCode"));
+        Assert.Null(ClassifyFields("SOMETHING_ELSE", "contactRegistrant.nameFirst"));
+        Assert.Null(ClassifyFields(null, "contactRegistrant.nameFirst"));
     }
 
     /// <summary>A path is matched from its start, so a path that only contains a word does not count.</summary>
@@ -146,8 +166,8 @@ public sealed class GoDaddyFailuresTests
     [Fact]
     public void Classify_CodeInAnotherCase_IsNotMatched()
     {
-        Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, "unavailable_domain"));
-        Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, "UNAVAILABLE_DOMAIN "));
+        Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, "domain_not_available"));
+        Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, "DOMAIN_NOT_AVAILABLE "));
         Assert.Null(Classify(HttpStatusCode.UnprocessableEntity, "no_payment_profile"));
     }
 
@@ -161,6 +181,6 @@ public sealed class GoDaddyFailuresTests
     [InlineData(HttpStatusCode.InternalServerError)]
     public void Classify_StatusTheApiDoesNotDocumentForARefusal_IsNull(HttpStatusCode status)
     {
-        Assert.Null(Classify(status, "UNAVAILABLE_DOMAIN"));
+        Assert.Null(Classify(status, "DOMAIN_NOT_AVAILABLE"));
     }
 }

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 
@@ -44,13 +45,18 @@ internal sealed class GoDaddyHttp
     /// <summary>The longest a whole call may take.</summary>
     private readonly TimeSpan _deadline;
 
+    /// <summary>The clock the deadline runs on, so a test can move it.</summary>
+    private readonly TimeProvider _time;
+
     /// <summary>Initializes a new instance of the <see cref="GoDaddyHttp"/> class.</summary>
     /// <param name="transport">The host's transport.</param>
     /// <param name="deadline">The longest a whole call may take.</param>
-    public GoDaddyHttp(IPanelTransport transport, TimeSpan deadline)
+    /// <param name="time">The clock the deadline runs on.</param>
+    public GoDaddyHttp(IPanelTransport transport, TimeSpan deadline, TimeProvider time)
     {
         _transport = transport;
         _deadline = deadline;
+        _time = time;
     }
 
     /// <summary>Sends a call and reads the answer.</summary>
@@ -69,8 +75,8 @@ internal sealed class GoDaddyHttp
     public async Task<GoDaddyHttpReply> SendAsync(GoDaddyConnection connection, GoDaddyCall call, CancellationToken ct)
     {
         var requestId = Guid.NewGuid().ToString("N");
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(_deadline);
+        using var deadline = new CancellationTokenSource(_deadline, _time);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
             // The client is not disposed: the host owns the connection pool behind it.
@@ -78,32 +84,35 @@ internal sealed class GoDaddyHttp
             using var request = Build(connection, call, requestId);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             RequireEnvironmentHost(connection, call.Operation, response);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests
-                || GoDaddyStatusRanges.IsServerError(response.StatusCode))
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                throw new GoDaddyUnavailableException(call.Operation, (int)response.StatusCode, requestId);
+                throw new GoDaddyUnavailableException(
+                    call.Operation,
+                    GoDaddyUnavailableKind.RateLimited,
+                    (int)response.StatusCode,
+                    requestId);
+            }
+
+            if (GoDaddyStatusRanges.IsServerError(response.StatusCode))
+            {
+                throw new GoDaddyUnavailableException(
+                    call.Operation,
+                    GoDaddyUnavailableKind.ServerError,
+                    (int)response.StatusCode,
+                    requestId);
             }
 
             var body = await ReadBodyAsync(call.Operation, response.Content, limit.Token);
             return new GoDaddyHttpReply(response.StatusCode, body);
         }
-        catch (Exception exception) when (GaveNoAnswer(exception, ct))
+        catch (HttpRequestException)
         {
-            throw new GoDaddyUnavailableException(call.Operation, null, requestId);
+            throw new GoDaddyUnavailableException(call.Operation, GoDaddyUnavailableKind.Unreachable, null, requestId);
         }
-    }
-
-    /// <summary>
-    /// Tells whether a failure means that no answer came: the transport failed, or the deadline passed while the caller
-    /// was still waiting.
-    /// </summary>
-    /// <param name="exception">The failure.</param>
-    /// <param name="ct">The token of the caller.</param>
-    /// <returns>True for a transport failure and for a cancellation the caller did not ask for.</returns>
-    private static bool GaveNoAnswer(Exception exception, CancellationToken ct)
-    {
-        return exception is HttpRequestException
-            || (exception is OperationCanceledException && !ct.IsCancellationRequested);
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new GoDaddyUnavailableException(call.Operation, GoDaddyUnavailableKind.Timeout, null, requestId);
+        }
     }
 
     /// <summary>

@@ -15,7 +15,7 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 /// an answer the plugin cannot trust throws.
 /// </summary>
 /// <remarks>
-/// A purchase, a renewal, a transfer and a privacy purchase count only when GoDaddy answers with an order. Logs carry
+/// A purchase, a renewal and a transfer count only when GoDaddy answers with an order. Logs carry
 /// the operation name, the HTTP status and the error code only: the request address, the message of the error and the
 /// body can echo a domain or a contact.
 /// </remarks>
@@ -159,34 +159,6 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     }
 
     /// <inheritdoc/>
-    public Task<GoDaddyReply> PurchasePrivacyAsync(
-        GoDaddyConnection connection,
-        GoDaddyDomainName domain,
-        GoDaddyConsent consent,
-        CancellationToken ct)
-    {
-        var call = new GoDaddyCall(
-            GoDaddyOperations.PurchasePrivacy,
-            HttpMethod.Post,
-            GoDaddyPaths.PrivacyPurchase(domain.Name),
-            GoDaddyJson.Write(new GoDaddyPrivacyWire(GoDaddyBodyMapper.Consent(consent))));
-        return OrderAsync(connection, call, ct);
-    }
-
-    /// <inheritdoc/>
-    public Task<GoDaddyReply> CancelPrivacyAsync(
-        GoDaddyConnection connection,
-        GoDaddyDomainName domain,
-        CancellationToken ct)
-    {
-        var call = new GoDaddyCall(
-            GoDaddyOperations.CancelPrivacy,
-            HttpMethod.Delete,
-            GoDaddyPaths.Privacy(domain.Name));
-        return ChangeAsync(connection, call, ct);
-    }
-
-    /// <inheritdoc/>
     public Task<GoDaddyReply<IReadOnlyList<RegistrarDnsRecord>>> GetRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
@@ -197,6 +169,18 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
             HttpMethod.Get,
             GoDaddyPaths.Records(domain.Name),
             NotFoundIsAbsence: true);
+        return QueryAsync(connection, call, body => ReadRecords(call.Operation, body), ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<GoDaddyReply<IReadOnlyList<RegistrarDnsRecord>>> GetRecordSetAsync(
+        GoDaddyConnection connection,
+        GoDaddyDomainName domain,
+        RegistrarDnsRecord like,
+        CancellationToken ct)
+    {
+        var path = GoDaddyPaths.RecordSet(domain.Name, GoDaddyRecordMapper.WordOf(like.Type), like.Host);
+        var call = new GoDaddyCall(GoDaddyOperations.GetRecordSet, HttpMethod.Get, path, NotFoundIsAbsence: true);
         return QueryAsync(connection, call, body => ReadRecords(call.Operation, body), ct);
     }
 

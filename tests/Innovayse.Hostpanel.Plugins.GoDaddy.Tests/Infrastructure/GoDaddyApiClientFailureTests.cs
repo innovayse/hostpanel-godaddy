@@ -107,7 +107,7 @@ public sealed class GoDaddyApiClientFailureTests
     {
         var rig = ClientRig.Answering(
             HttpStatusCode.UnprocessableEntity,
-            "{\"code\":\"UNAVAILABLE_DOMAIN\",\"message\":\"example.com is taken for jane.doe@example.test\"}");
+            "{\"code\":\"DOMAIN_NOT_AVAILABLE\",\"message\":\"example.com is taken for jane.doe@example.test\"}");
 
         var reply = await rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None);
 
@@ -115,7 +115,7 @@ public sealed class GoDaddyApiClientFailureTests
         var line = Assert.Single(rig.Logger.MessagesAt(LogLevel.Warning));
         Assert.Contains("Purchase", line, StringComparison.Ordinal);
         Assert.Contains("422", line, StringComparison.Ordinal);
-        Assert.Contains("UNAVAILABLE_DOMAIN", line, StringComparison.Ordinal);
+        Assert.Contains("DOMAIN_NOT_AVAILABLE", line, StringComparison.Ordinal);
         Assert.DoesNotContain("example.com", line, StringComparison.Ordinal);
         Assert.DoesNotContain("jane.doe", line, StringComparison.Ordinal);
         Assert.DoesNotContain(GoDaddyHarness.Secret, line, StringComparison.Ordinal);
@@ -130,7 +130,7 @@ public sealed class GoDaddyApiClientFailureTests
     {
         var rig = ClientRig.Answering(
             HttpStatusCode.UnprocessableEntity,
-            "{\"message\":\"UNAVAILABLE_DOMAIN: example.com\"}");
+            "{\"message\":\"DOMAIN_NOT_AVAILABLE: example.com\"}");
 
         var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
             () => rig.Client.PurchaseAsync(rig.Connection, Purchase(rig), CancellationToken.None));
@@ -197,9 +197,12 @@ public sealed class GoDaddyApiClientFailureTests
         Assert.Equal(GoDaddyFailure.StateConflict, reply.Failure);
     }
 
-    /// <summary>A rejected authorization code is named by the field path, and the code is never logged.</summary>
+    /// <summary>
+    /// A rejected authorization code has no documented field path, so it is a generic rejection, and the code is never
+    /// logged.
+    /// </summary>
     [Fact]
-    public async Task TransferInAsync_AuthCodeRejected_IsEppCodeInvalidAndTheCodeIsNotLogged()
+    public async Task TransferInAsync_AuthCodeRejected_IsInvalidRequestAndTheCodeIsNotLogged()
     {
         var rig = ClientRig.Answering(
             HttpStatusCode.UnprocessableEntity,
@@ -209,15 +212,18 @@ public sealed class GoDaddyApiClientFailureTests
 
         var reply = await rig.Client.TransferInAsync(rig.Connection, transfer, CancellationToken.None);
 
-        Assert.Equal(GoDaddyFailure.EppCodeInvalid, reply.Failure);
+        Assert.Equal(GoDaddyFailure.InvalidRequest, reply.Failure);
         Assert.All(
             rig.Logger.Entries,
             entry => Assert.DoesNotContain("AUTH-SECRET-1", entry.Message, StringComparison.Ordinal));
     }
 
-    /// <summary>A rejected nameserver and a rejected contact are told apart by the path of the field.</summary>
+    /// <summary>
+    /// A rejected contact is told by the documented path of its field; a rejected nameserver has no documented path, so
+    /// it is a generic rejection.
+    /// </summary>
     [Fact]
-    public async Task ChangeAsync_RejectedFields_AreToldApartByTheirPaths()
+    public async Task ChangeAsync_RejectedFields_AreToldApartByTheDocumentedPaths()
     {
         var servers = ClientRig.Answering(
             HttpStatusCode.UnprocessableEntity,
@@ -237,7 +243,7 @@ public sealed class GoDaddyApiClientFailureTests
             FakeContacts.Host(),
             CancellationToken.None);
 
-        Assert.Equal(GoDaddyFailure.NameserverInvalid, serversReply.Failure);
+        Assert.Equal(GoDaddyFailure.InvalidRequest, serversReply.Failure);
         Assert.Equal(GoDaddyFailure.ContactInvalid, contactReply.Failure);
     }
 }

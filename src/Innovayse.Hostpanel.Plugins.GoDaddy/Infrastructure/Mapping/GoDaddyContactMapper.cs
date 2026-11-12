@@ -6,6 +6,12 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Mapping;
 /// <summary>The one mapping between a contact of the host and a contact of GoDaddy, in both directions.</summary>
 internal static class GoDaddyContactMapper
 {
+    /// <summary>
+    /// Whether the contact shows in WHOIS. The v1 contact schema requires the flag; the host has no wish for it, so the
+    /// contact stays hidden.
+    /// </summary>
+    private const bool ExposeInWhois = false;
+
     /// <summary>Writes a contact the way GoDaddy takes it.</summary>
     /// <param name="contact">The contact. Personal data.</param>
     /// <returns>The wire contact.</returns>
@@ -24,7 +30,9 @@ internal static class GoDaddyContactMapper
             contact.FirstName,
             contact.LastName,
             contact.Organization,
-            contact.Phone);
+            contact.Phone,
+            ExposeInWhois,
+            ExposeInWhois);
     }
 
     /// <summary>Reads a contact GoDaddy holds. A field GoDaddy leaves out becomes an empty text.</summary>

@@ -6,8 +6,9 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Mapping;
 /// <summary>
 /// The one place that turns a refused call into a <see cref="GoDaddyFailure"/>. It reads the HTTP status and the
 /// structured error code and field paths only, never a message, and it compares each with an exact ordinal match. Only
-/// the statuses the Domains API documents for a refusal (400, 401, 403, 404, 409 and 422) are classified; anything
-/// else, and a 400 or 422 whose code the plugin does not know, is not a refusal it can act on and is left unclassified.
+/// the statuses the Domains API documents for a refusal (400, 401, 403, 404, 409 and 422) and the four codes the
+/// published error guide names (<c>DOMAIN_NOT_AVAILABLE</c>, <c>NO_PAYMENT_PROFILE</c>, <c>BILLING_DECLINED</c> and
+/// <c>INVALID_BODY</c>) are classified; anything else is not a refusal the plugin can act on and is left unclassified.
 /// </summary>
 internal static class GoDaddyFailures
 {
@@ -23,23 +24,8 @@ internal static class GoDaddyFailures
     /// <summary>The code of a request body that failed validation; shown in the error guide.</summary>
     public const string InvalidBodyCode = "INVALID_BODY";
 
-    /// <summary>The code of a purchase for a name that cannot be registered; not in the current docs.</summary>
-    public const string UnavailableDomainCode = "UNAVAILABLE_DOMAIN";
-
-    /// <summary>The code of a purchase for a name that is already ordered; not in the current docs.</summary>
-    public const string DuplicateDomainCode = "DUPLICATE_DOMAIN";
-
-    /// <summary>The code of a purchase under a top level domain GoDaddy does not sell; not in the docs.</summary>
-    public const string UnavailableTldCode = "UNAVAILABLE_TLD";
-
     /// <summary>The start of the path of every contact field.</summary>
     private const string ContactPath = "contact";
-
-    /// <summary>The path of the nameservers.</summary>
-    private const string NameserversPath = "nameServers";
-
-    /// <summary>The path of the authorization code.</summary>
-    private const string AuthCodePath = "authCode";
 
     /// <summary>Decides why GoDaddy refused a call.</summary>
     /// <param name="error">
@@ -52,7 +38,7 @@ internal static class GoDaddyFailures
     /// <returns>
     /// The failure, or null when the answer is not one the plugin can act on: a status the API does not document for a
     /// refusal (a payment required answer or a redirect, for instance), a 404 of a call that does not read a domain, or
-    /// a 400 or 422 with a code the plugin does not know.
+    /// a 400 or 422 with a code the error guide does not name.
     /// </returns>
     public static GoDaddyFailure? Classify(GoDaddyError error, bool absenceIsKnown)
     {
@@ -84,7 +70,10 @@ internal static class GoDaddyFailures
 
     /// <summary>Decides why GoDaddy refused a request it understood but would not carry out.</summary>
     /// <param name="error">The answer.</param>
-    /// <returns>The failure, or null when neither the code nor a field path is one the plugin knows.</returns>
+    /// <returns>
+    /// The failure, or null when the code is not one the error guide names. A rejected body whose field paths start
+    /// with <c>contact</c> is a contact failure; any other rejected body is an invalid request.
+    /// </returns>
     private static GoDaddyFailure? ClassifyRefusal(GoDaddyError error)
     {
         if (IsFundingCode(error.Code))
@@ -92,34 +81,18 @@ internal static class GoDaddyFailures
             return GoDaddyFailure.InsufficientFunds;
         }
 
-        if (error.Code is DomainNotAvailableCode or UnavailableDomainCode or DuplicateDomainCode)
+        if (error.Code == DomainNotAvailableCode)
         {
             return GoDaddyFailure.DomainUnavailable;
         }
 
-        if (error.Code == UnavailableTldCode)
+        if (error.Code != InvalidBodyCode)
         {
-            return GoDaddyFailure.TldNotSupported;
+            return null;
         }
 
-        foreach (var path in error.FieldPaths)
-        {
-            if (path.StartsWith(ContactPath, StringComparison.Ordinal))
-            {
-                return GoDaddyFailure.ContactInvalid;
-            }
-
-            if (path.StartsWith(NameserversPath, StringComparison.Ordinal))
-            {
-                return GoDaddyFailure.NameserverInvalid;
-            }
-
-            if (path.StartsWith(AuthCodePath, StringComparison.Ordinal))
-            {
-                return GoDaddyFailure.EppCodeInvalid;
-            }
-        }
-
-        return error.Code == InvalidBodyCode ? GoDaddyFailure.InvalidRequest : null;
+        return error.FieldPaths.Any(path => path.StartsWith(ContactPath, StringComparison.Ordinal))
+            ? GoDaddyFailure.ContactInvalid
+            : GoDaddyFailure.InvalidRequest;
     }
 }

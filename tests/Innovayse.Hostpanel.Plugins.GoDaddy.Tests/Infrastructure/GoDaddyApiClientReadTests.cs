@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
@@ -149,6 +150,30 @@ public sealed class GoDaddyApiClientReadTests
         Assert.Equal(RegistrarDnsRecordType.Mx, records[1].Type);
         Assert.Equal(10, records[1].Priority);
         Assert.All(records, record => Assert.Null(record.Id));
+    }
+
+    /// <summary>
+    /// One set is read with the documented read of a type and a name, the apex sign escaped in the address, and a 404
+    /// says the account does not hold the domain.
+    /// </summary>
+    [Fact]
+    public async Task GetRecordSetAsync_Set_IsReadByItsTypeAndName()
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.OK,
+            "[{\"type\":\"MX\",\"name\":\"@\",\"data\":\"mail.example.net\","
+            + "\"ttl\":3600,\"priority\":10}]");
+        var gone = ClientRig.Answering(HttpStatusCode.NotFound, "{}");
+        var mail = new RegistrarDnsRecord(null, RegistrarDnsRecordType.Mx, "@", "mail.example.net", 0, 10);
+
+        var reply = await rig.Client.GetRecordSetAsync(rig.Connection, rig.Domain, mail, CancellationToken.None);
+        var absent = await gone.Client.GetRecordSetAsync(gone.Connection, gone.Domain, mail, CancellationToken.None);
+
+        var request = rig.OnlyRequest();
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("/v1/domains/example.com/records/MX/%40", request.PathAndQuery);
+        Assert.Equal(10, Assert.Single(reply.Value).Priority);
+        Assert.Equal(GoDaddyFailure.NotFound, absent.Failure);
     }
 
     /// <summary>A list that holds a JSON null is not the documented shape, so the read throws.</summary>

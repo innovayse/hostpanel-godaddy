@@ -62,7 +62,9 @@ internal sealed class GoDaddyOrderOperations
     /// <summary>Registers a domain, unless the account already holds it.</summary>
     /// <param name="context">The account, the name, the period, the options and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The order, <c>AlreadyApplied</c> for a domain the account holds, or a refusal.</returns>
+    /// <returns>
+    /// The order, <c>AlreadyApplied</c> for a domain the account holds, or a refusal; a 409 means the name is taken.
+    /// </returns>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RegisterAsync(
         RegistrarRegisterContext context,
         CancellationToken ct)
@@ -118,9 +120,12 @@ internal sealed class GoDaddyOrderOperations
             context.Contact,
             consent);
         var reply = await _api.PurchaseAsync(connection, purchase, ct);
-        return reply.Failure is { } failure
-            ? GoDaddyOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other)
-            : Ordered(domain);
+        return reply.Failure switch
+        {
+            null => Ordered(domain),
+            GoDaddyFailure.StateConflict => Refused(RegistrarRefusalReason.DomainUnavailable),
+            { } failure => GoDaddyOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other),
+        };
     }
 
     /// <summary>Starts an incoming transfer, unless the account already holds the domain.</summary>

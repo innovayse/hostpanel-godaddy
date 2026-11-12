@@ -59,7 +59,7 @@
       "setting.apiSecret": "API secret",
       "setting.apiSecret.help": "The secret of the same GoDaddy API key pair. It is stored encrypted and never shown again.",
       "setting.clientIp": "Consent IP address",
-      "setting.clientIp.help": "The IP address recorded with the registration agreements as the address of the person who accepted them. GoDaddy asks for it with every registration, transfer and privacy purchase.",
+      "setting.clientIp.help": "The IP address recorded with the registration agreements as the address of the person who accepted them. GoDaddy asks for it with every registration and transfer.",
       "setting.testMode": "Test mode",
       "setting.testMode.help": "Use the GoDaddy OTE test environment. It needs OTE keys and registers no real domain. In this mode the production API is never called, and with the mode off the OTE API is never called."
     },

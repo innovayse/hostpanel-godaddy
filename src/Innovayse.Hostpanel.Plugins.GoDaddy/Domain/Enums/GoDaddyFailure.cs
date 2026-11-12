@@ -6,33 +6,24 @@ internal enum GoDaddyFailure
     /// <summary>The account holds no such domain.</summary>
     NotFound = 1,
 
-    /// <summary>The domain cannot be registered: it is taken, reserved or already ordered.</summary>
+    /// <summary>The domain cannot be registered: someone else registered it first.</summary>
     DomainUnavailable = 2,
 
-    /// <summary>GoDaddy does not sell the top level domain.</summary>
-    TldNotSupported = 3,
-
     /// <summary>A contact field was rejected.</summary>
-    ContactInvalid = 4,
-
-    /// <summary>A nameserver was rejected.</summary>
-    NameserverInvalid = 5,
-
-    /// <summary>The authorization code of a transfer was rejected.</summary>
-    EppCodeInvalid = 6,
+    ContactInvalid = 3,
 
     /// <summary>The account cannot pay for the order: no billing method on file, or one that was declined.</summary>
-    InsufficientFunds = 7,
+    InsufficientFunds = 4,
 
     /// <summary>The key pair is unknown or not allowed to do this.</summary>
-    AccessDenied = 8,
+    AccessDenied = 5,
 
-    /// <summary>The request body was rejected and the error names no field the plugin can tell apart.</summary>
-    InvalidRequest = 9,
+    /// <summary>The request body was rejected and the error names no contact field.</summary>
+    InvalidRequest = 6,
 
     /// <summary>The state of the domain does not allow the operation, such as a transfer it is not open for.</summary>
-    StateConflict = 10,
+    StateConflict = 7,
 
     /// <summary>The account saved no usable consent address, which every purchase needs. Nothing was sent.</summary>
-    ConsentAddressMissing = 11,
+    ConsentAddressMissing = 8,
 }

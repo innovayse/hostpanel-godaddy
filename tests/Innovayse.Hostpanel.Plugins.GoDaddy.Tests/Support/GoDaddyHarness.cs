@@ -2,12 +2,13 @@ using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
 /// <summary>
-/// The plugin wired to a fake GoDaddy exactly as the host wires it, with a clock and a deadline the test chose, and the
-/// connection, domains and contexts the tests need. Nothing here is mocked: the plugin and its client are real.
+/// The plugin wired to a fake GoDaddy exactly as the host wires it, with a clock the test moves, and the connection,
+/// domains and contexts the tests need. Nothing here is mocked: the plugin and its client are real.
 /// </summary>
 internal sealed class GoDaddyHarness
 {
@@ -23,19 +24,25 @@ internal sealed class GoDaddyHarness
     /// <summary>The moment the clock of the plugin shows.</summary>
     public static readonly DateTimeOffset Now = new(2026, 11, 12, 10, 0, 0, TimeSpan.Zero);
 
+    /// <summary>The longest a call may take in the harness; the clock must be advanced past it to miss it.</summary>
+    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
+
     /// <summary>Initializes a new instance of the <see cref="GoDaddyHarness"/> class.</summary>
-    /// <param name="deadline">The longest a call may take, or null for the plugin's own.</param>
-    public GoDaddyHarness(TimeSpan? deadline = null)
+    public GoDaddyHarness()
     {
+        Time = new FakeTimeProvider(Now);
         Server = new FakeGoDaddyServer(Key, Secret);
         Logger = new RecordingLogger<GoDaddyRegistrarPlugin>();
         Plugin = new GoDaddyRegistrarPlugin(
             new ConfigurationBuilder().Build(),
             Logger,
             new FakeTransport(Server),
-            deadline ?? TimeSpan.FromSeconds(30),
-            new ManualTimeProvider(Now));
+            Deadline,
+            Time);
     }
+
+    /// <summary>Gets the clock of the plugin, which shows <see cref="Now"/> until a test advances it.</summary>
+    public FakeTimeProvider Time { get; }
 
     /// <summary>Gets the fake GoDaddy.</summary>
     public FakeGoDaddyServer Server { get; }

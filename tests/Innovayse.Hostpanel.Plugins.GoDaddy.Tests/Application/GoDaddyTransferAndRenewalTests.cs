@@ -87,9 +87,12 @@ public sealed class GoDaddyTransferAndRenewalTests
         Assert.Empty(harness.Server.Requests);
     }
 
-    /// <summary>A rejected code is refused with its reason, and the code is in no log line and no result.</summary>
+    /// <summary>
+    /// A rejected body is refused with the generic reason, because no path of the authorization code is documented,
+    /// and the code is in no log line and no result.
+    /// </summary>
     [Fact]
-    public async Task TransferAsync_RejectedCode_IsRefusedAndTheCodeIsNotLogged()
+    public async Task TransferAsync_RejectedBody_IsRefusedAndTheCodeIsNotLogged()
     {
         var harness = new GoDaddyHarness();
         harness.Server.Interceptor = request => request.Method == HttpMethod.Post
@@ -102,7 +105,7 @@ public sealed class GoDaddyTransferAndRenewalTests
 
         var result = await harness.Plugin.TransferAsync(Transfer(harness), CancellationToken.None);
 
-        Assert.Equal(RegistrarRefusalReason.EppCodeInvalid, result.Reason);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
         Assert.All(
             harness.Logger.Entries,
             entry => Assert.DoesNotContain(EppCode, entry.Message, StringComparison.Ordinal));

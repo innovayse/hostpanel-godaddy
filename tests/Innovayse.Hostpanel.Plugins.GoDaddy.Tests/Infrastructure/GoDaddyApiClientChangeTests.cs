@@ -46,6 +46,8 @@ public sealed class GoDaddyApiClientChangeTests
             Assert.Equal("jane.doe@example.test", (string?)body?[role]?["email"]);
             Assert.Equal("US", (string?)body?[role]?["addressMailing"]?["country"]);
             Assert.Equal("1 Example Street", (string?)body?[role]?["addressMailing"]?["address1"]);
+            Assert.False((bool?)body?[role]?["exposeWhois"]);
+            Assert.False((bool?)body?[role]?["exposeRegistrantOrganization"]);
         }
     }
 
@@ -154,32 +156,26 @@ public sealed class GoDaddyApiClientChangeTests
         Assert.All(body, role => Assert.Equal("Doe", (string?)role.Value?["nameLast"]));
     }
 
-    /// <summary>Privacy is bought with the consent and cancelled with a delete.</summary>
+    /// <summary>
+    /// Every contact sent carries the two WHOIS flags the v1 contact schema requires, both off, in the contacts of a
+    /// change as well as in those of a registration.
+    /// </summary>
     [Fact]
-    public async Task PurchasePrivacyAsync_AndCancelPrivacyAsync_UseTheirAddresses()
+    public async Task ChangeContactsAsync_Contact_CarriesTheRequiredWhoisFlagsOff()
     {
-        var buy = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":8}");
-        await buy.Client.PurchasePrivacyAsync(buy.Connection, buy.Domain, Consent, CancellationToken.None);
-        var cancel = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
-        await cancel.Client.CancelPrivacyAsync(cancel.Connection, cancel.Domain, CancellationToken.None);
+        var rig = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
 
-        Assert.Equal(HttpMethod.Post, buy.OnlyRequest().Method);
-        Assert.Equal("/v1/domains/example.com/privacy/purchase", buy.OnlyRequest().PathAndQuery);
-        Assert.Equal("DNRA", (string?)JsonNode.Parse(buy.OnlyRequest().Body)?["consent"]?["agreementKeys"]?[0]);
-        Assert.Equal(HttpMethod.Delete, cancel.OnlyRequest().Method);
-        Assert.Equal("/v1/domains/example.com/privacy", cancel.OnlyRequest().PathAndQuery);
-    }
+        await rig.Client.ChangeContactsAsync(rig.Connection, rig.Domain, FakeContacts.Host(), CancellationToken.None);
 
-    /// <summary>A privacy purchase spends money, so it counts only when GoDaddy answers with an order.</summary>
-    [Fact]
-    public async Task PurchasePrivacyAsync_SuccessWithoutAnOrder_ThrowsBecauseNothingIsConfirmed()
-    {
-        var rig = ClientRig.Answering(HttpStatusCode.OK, "{}");
-
-        var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
-            () => rig.Client.PurchasePrivacyAsync(rig.Connection, rig.Domain, Consent, CancellationToken.None));
-
-        Assert.Contains(GoDaddyOperations.PurchasePrivacy, thrown.Message, StringComparison.Ordinal);
+        var body = JsonNode.Parse(rig.OnlyRequest().Body)?.AsObject();
+        Assert.NotNull(body);
+        Assert.All(
+            body,
+            role =>
+            {
+                Assert.False((bool?)role.Value?["exposeWhois"]);
+                Assert.False((bool?)role.Value?["exposeRegistrantOrganization"]);
+            });
     }
 
     /// <summary>Records are added with a patch, as a list of records with their type and name.</summary>

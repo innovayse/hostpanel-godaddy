@@ -106,7 +106,7 @@ public sealed class GoDaddyRegistrarContractTests
         Assert.Single(harness.Server.Changes);
     }
 
-    /// <summary>The three switches repeated three times each change the domain once.</summary>
+    /// <summary>The two switches the API offers, repeated three times each, change the domain once.</summary>
     [Fact]
     public async Task TheSwitches_Repeated_ChangeOnce()
     {
@@ -116,13 +116,11 @@ public sealed class GoDaddyRegistrarContractTests
         var off = new RegistrarFlagContext(harness.Connection(), harness.DomainOf(Name), false);
 
         await RegistrarContract.AssertSetAutoRenewIsIdempotentAsync(harness.Plugin, on);
-        await RegistrarContract.AssertSetWhoisPrivacyIsIdempotentAsync(harness.Plugin, on);
         await RegistrarContract.AssertSetRegistrarLockIsIdempotentAsync(harness.Plugin, off);
 
         Assert.True(domain.RenewAuto);
-        Assert.True(domain.Privacy);
         Assert.False(domain.Locked);
-        Assert.Equal(3, harness.Server.Changes.Count);
+        Assert.Equal(2, harness.Server.Changes.Count);
     }
 
     /// <summary>Replacing the contact repeated three times sends the change once.</summary>

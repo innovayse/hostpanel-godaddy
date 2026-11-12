@@ -167,34 +167,39 @@ public sealed class GoDaddyRegistrationTests
                 HttpStatusCode.UnprocessableEntity,
                 "{\"code\":\"INVALID_BODY\",\"fields\":[{\"path\":\"contactAdmin.phone\"}]}")
             : null;
-        var tld = new GoDaddyHarness();
-        tld.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
-            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"UNAVAILABLE_TLD\"}")
+        var conflict = new GoDaddyHarness();
+        conflict.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
+            ? ScriptedHandler.Reply(HttpStatusCode.Conflict, "{}")
             : null;
 
         var takenResult = await taken.Plugin.RegisterAsync(Register(taken), CancellationToken.None);
         var poorResult = await poor.Plugin.RegisterAsync(Register(poor), CancellationToken.None);
         var declinedResult = await declined.Plugin.RegisterAsync(Register(declined), CancellationToken.None);
         var rejectedResult = await rejected.Plugin.RegisterAsync(Register(rejected), CancellationToken.None);
-        var tldResult = await tld.Plugin.RegisterAsync(Register(tld), CancellationToken.None);
+        var conflictResult = await conflict.Plugin.RegisterAsync(Register(conflict), CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.DomainUnavailable, takenResult.Reason);
         Assert.Equal(RegistrarRefusalReason.InsufficientFunds, poorResult.Reason);
         Assert.Equal(RegistrarRefusalReason.InsufficientFunds, declinedResult.Reason);
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, rejectedResult.Reason);
-        Assert.Equal(RegistrarRefusalReason.TldNotSupported, tldResult.Reason);
+        Assert.Equal(RegistrarRefusalReason.DomainUnavailable, conflictResult.Reason);
     }
 
     /// <summary>
-    /// A refusal with a code the plugin does not know is not reported as a refusal: the purchase throws, so the host
-    /// retries and the state is read again.
+    /// A refusal with a code the error guide does not name, including the codes of an earlier API, is not reported as a
+    /// refusal: the purchase throws, so the host retries and the state is read again.
     /// </summary>
-    [Fact]
-    public async Task RegisterAsync_RefusalWithAnUnknownCode_Throws()
+    /// <param name="code">The code in the body.</param>
+    [Theory]
+    [InlineData("SOMETHING_NEW")]
+    [InlineData("UNAVAILABLE_DOMAIN")]
+    [InlineData("DUPLICATE_DOMAIN")]
+    [InlineData("UNAVAILABLE_TLD")]
+    public async Task RegisterAsync_RefusalWithAnUndocumentedCode_Throws(string code)
     {
         var harness = new GoDaddyHarness();
         harness.Server.Interceptor = request => request.PathAndQuery == "/v1/domains/purchase"
-            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"SOMETHING_NEW\"}")
+            ? ScriptedHandler.Reply(HttpStatusCode.UnprocessableEntity, "{\"code\":\"" + code + "\"}")
             : null;
 
         await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
@@ -297,20 +302,21 @@ public sealed class GoDaddyRegistrationTests
         Assert.Equal(2, harness.Server.Requests.Count);
     }
 
-    /// <summary>A top level domain GoDaddy does not sell is refused with its own reason.</summary>
+    /// <summary>
+    /// A refusal with a code the error guide does not name is not reported as a refusal: the check throws, so the host
+    /// retries instead of acting on a guess.
+    /// </summary>
     [Fact]
-    public async Task CheckAvailabilityAsync_UnsupportedTld_IsRefusedWithItsReason()
+    public async Task CheckAvailabilityAsync_CodeTheErrorGuideDoesNotName_Throws()
     {
         var harness = new GoDaddyHarness();
         harness.Server.Interceptor = _ => ScriptedHandler.Reply(
             HttpStatusCode.UnprocessableEntity,
             "{\"code\":\"UNAVAILABLE_TLD\"}");
 
-        var result = await harness.Plugin.CheckAvailabilityAsync(
-            new RegistrarAvailabilityContext(harness.Connection(), Name),
-            CancellationToken.None);
-
-        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => harness.Plugin.CheckAvailabilityAsync(
+                new RegistrarAvailabilityContext(harness.Connection(), Name),
+                CancellationToken.None));
     }
 }

@@ -11,10 +11,7 @@ public sealed class GoDaddyOutcomesTests
     private static readonly Dictionary<GoDaddyFailure, RegistrarRefusalReason> Expected = new()
     {
         [GoDaddyFailure.DomainUnavailable] = RegistrarRefusalReason.DomainUnavailable,
-        [GoDaddyFailure.TldNotSupported] = RegistrarRefusalReason.TldNotSupported,
         [GoDaddyFailure.ContactInvalid] = RegistrarRefusalReason.ContactInvalid,
-        [GoDaddyFailure.NameserverInvalid] = RegistrarRefusalReason.NameserverInvalid,
-        [GoDaddyFailure.EppCodeInvalid] = RegistrarRefusalReason.EppCodeInvalid,
         [GoDaddyFailure.InsufficientFunds] = RegistrarRefusalReason.InsufficientFunds,
         [GoDaddyFailure.AccessDenied] = RegistrarRefusalReason.AccessDenied,
         [GoDaddyFailure.InvalidRequest] = RegistrarRefusalReason.Other,

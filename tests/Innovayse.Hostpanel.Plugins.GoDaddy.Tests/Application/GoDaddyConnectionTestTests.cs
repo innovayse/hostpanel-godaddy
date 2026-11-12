@@ -5,6 +5,7 @@ using Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Application;
 
@@ -25,19 +26,19 @@ public sealed class GoDaddyConnectionTestTests
     /// <summary>Builds a plugin over a handler the test scripted.</summary>
     /// <param name="handler">The handler.</param>
     /// <param name="logger">The logger the plugin writes to.</param>
-    /// <param name="deadline">The longest a call may take.</param>
+    /// <param name="time">The clock of the plugin, which the deadline of a call runs on.</param>
     /// <returns>The plugin.</returns>
     private static GoDaddyRegistrarPlugin PluginOver(
         ScriptedHandler handler,
         RecordingLogger<GoDaddyRegistrarPlugin> logger,
-        TimeSpan deadline)
+        FakeTimeProvider time)
     {
         return new GoDaddyRegistrarPlugin(
             new ConfigurationBuilder().Build(),
             logger,
             new FakeTransport(handler),
-            deadline,
-            new ManualTimeProvider(GoDaddyHarness.Now));
+            GoDaddyHarness.Deadline,
+            time);
     }
 
     /// <summary>A key pair GoDaddy accepts is connected, and the version and the count are not made up.</summary>
@@ -110,7 +111,7 @@ public sealed class GoDaddyConnectionTestTests
     {
         var logger = new RecordingLogger<GoDaddyRegistrarPlugin>();
         var handler = new ScriptedHandler((_, _) => throw new HttpRequestException(MessageMarker));
-        var plugin = PluginOver(handler, logger, TimeSpan.FromSeconds(30));
+        var plugin = PluginOver(handler, logger, new FakeTimeProvider(GoDaddyHarness.Now));
 
         var result = await plugin.TestConnectionAsync(
             new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
@@ -131,11 +132,14 @@ public sealed class GoDaddyConnectionTestTests
             await Task.Delay(Timeout.Infinite, ct);
             return ScriptedHandler.Reply(HttpStatusCode.OK, "[]");
         });
-        var plugin = PluginOver(handler, new RecordingLogger<GoDaddyRegistrarPlugin>(), TimeSpan.FromMilliseconds(50));
+        var time = new FakeTimeProvider(GoDaddyHarness.Now);
+        var plugin = PluginOver(handler, new RecordingLogger<GoDaddyRegistrarPlugin>(), time);
 
-        var result = await plugin.TestConnectionAsync(
+        var pending = plugin.TestConnectionAsync(
             new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
             CancellationToken.None);
+        time.Advance(GoDaddyHarness.Deadline);
+        var result = await pending;
 
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }
@@ -149,14 +153,18 @@ public sealed class GoDaddyConnectionTestTests
             await Task.Delay(Timeout.Infinite, ct);
             return ScriptedHandler.Reply(HttpStatusCode.OK, "[]");
         });
-        var plugin = PluginOver(handler, new RecordingLogger<GoDaddyRegistrarPlugin>(), TimeSpan.FromSeconds(30));
+        var plugin = PluginOver(
+            handler,
+            new RecordingLogger<GoDaddyRegistrarPlugin>(),
+            new FakeTimeProvider(GoDaddyHarness.Now));
         using var source = new CancellationTokenSource();
-        source.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var pending = plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
+            source.Token);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => plugin.TestConnectionAsync(
-                new RegistrarTestConnectionContext(new GoDaddyHarness().Connection()),
-                source.Token));
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
     }
 
     /// <summary>An account without a key pair is not configured, and nothing is sent.</summary>

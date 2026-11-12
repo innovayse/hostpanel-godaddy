@@ -62,7 +62,7 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
     /// <param name="logger">Structured logger, also used by the API client.</param>
     /// <param name="transport">The host's transport, the only way the plugin reaches GoDaddy.</param>
     /// <param name="deadline">The longest a whole call may take.</param>
-    /// <param name="time">The clock that stamps the consent.</param>
+    /// <param name="time">The clock that stamps the consent and runs the deadline of a call.</param>
     internal GoDaddyRegistrarPlugin(
         IConfiguration configuration,
         ILogger<GoDaddyRegistrarPlugin> logger,
@@ -71,10 +71,10 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
         TimeProvider time)
         : base(PluginId, configuration, logger)
     {
-        var api = new GoDaddyApiClient(new GoDaddyHttp(transport, deadline), logger);
+        var api = new GoDaddyApiClient(new GoDaddyHttp(transport, deadline, time), logger);
         var loader = new GoDaddyDomainLoader(api);
         _orders = new GoDaddyOrderOperations(api, loader, time);
-        _settings = new GoDaddySettingsOperations(api, loader, time);
+        _settings = new GoDaddySettingsOperations(api, loader);
         _dns = new GoDaddyDnsOperations(api, loader);
         _account = new GoDaddyAccountOperations(api, logger);
     }
@@ -166,6 +166,12 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A domain already in the wanted state is answered as applied. A change is not supported: the published Domains v1
+    /// file has no call that buys or cancels privacy for a domain the account holds, and the v2 call needs the customer
+    /// id of the account, which the connection the host passes does not carry. Privacy is bought with the registration
+    /// or the transfer, through the documented <c>privacy</c> flag of their bodies.
+    /// </remarks>
     public Task<OperationResult<RegistrarRefusalReason>> SetWhoisPrivacyAsync(
         RegistrarFlagContext context,
         CancellationToken ct)

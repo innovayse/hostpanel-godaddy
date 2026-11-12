@@ -142,58 +142,51 @@ public sealed class GoDaddySettingsTests
     }
 
     /// <summary>
-    /// Switching privacy on buys it with the agreements GoDaddy lists for privacy, accepted by the consent address.
+    /// A change of privacy is not supported, because the published API has no call for it: nothing is changed and
+    /// nothing is sent beyond the read of the domain.
     /// </summary>
-    [Fact]
-    public async Task SetWhoisPrivacyAsync_On_BuysPrivacyWithTheAgreements()
+    /// <param name="held">Whether the domain holds privacy now.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SetWhoisPrivacyAsync_StateThatDiffers_IsNotSupportedAndSendsNoChange(bool held)
     {
         var harness = new GoDaddyHarness();
-        var domain = harness.Hold(Name);
+        var domain = harness.Hold(Name, setup => setup.Privacy = held);
+
+        var result = await harness.Plugin.SetWhoisPrivacyAsync(Flag(harness, !held), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Equal(held, domain.Privacy);
+        Assert.Empty(harness.Server.Changes);
+        Assert.Equal("/v1/domains/example.com", Assert.Single(harness.Server.Requests).PathAndQuery);
+    }
+
+    /// <summary>A domain already in the state asked for is answered as applied.</summary>
+    /// <param name="held">Whether the domain holds privacy, and whether it is asked for.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SetWhoisPrivacyAsync_StateThatMatches_IsAlreadyApplied(bool held)
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name, setup => setup.Privacy = held);
+
+        var result = await harness.Plugin.SetWhoisPrivacyAsync(Flag(harness, held), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Empty(harness.Server.Changes);
+    }
+
+    /// <summary>A domain the account does not hold is not found, as for every operation.</summary>
+    [Fact]
+    public async Task SetWhoisPrivacyAsync_UnknownDomain_IsNotFound()
+    {
+        var harness = new GoDaddyHarness();
 
         var result = await harness.Plugin.SetWhoisPrivacyAsync(Flag(harness, true), CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
-        Assert.True(domain.Privacy);
-        Assert.Contains(
-            harness.Server.Requests,
-            request => request.PathAndQuery == "/v1/domains/agreements?tlds=com&privacy=true&forTransfer=false");
-        var purchase = Assert.Single(harness.Server.Changes);
-        Assert.Equal("/v1/domains/example.com/privacy/purchase", purchase.PathAndQuery);
-        var consent = JsonNode.Parse(purchase.Body)?["consent"];
-        Assert.Equal(GoDaddyHarness.ConsentAddress, (string?)consent?["agreedBy"]);
-        Assert.Equal("2026-11-12T10:00:00Z", (string?)consent?["agreedAt"]);
-        Assert.Equal("DNPA", (string?)consent?["agreementKeys"]?[1]);
-    }
-
-    /// <summary>Switching privacy off cancels it, and switching it to the state it is in sends nothing.</summary>
-    [Fact]
-    public async Task SetWhoisPrivacyAsync_OffAndUnchanged_CancelsOnlyWhenOn()
-    {
-        var harness = new GoDaddyHarness();
-        var domain = harness.Hold(Name, held => held.Privacy = true);
-
-        var unchanged = await harness.Plugin.SetWhoisPrivacyAsync(Flag(harness, true), CancellationToken.None);
-        var off = await harness.Plugin.SetWhoisPrivacyAsync(Flag(harness, false), CancellationToken.None);
-
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, unchanged.Outcome);
-        Assert.Equal(PanelOperationOutcome.Succeeded, off.Outcome);
-        Assert.False(domain.Privacy);
-        var change = Assert.Single(harness.Server.Changes);
-        Assert.Equal(HttpMethod.Delete, change.Method);
-    }
-
-    /// <summary>Buying privacy without a consent address is refused with the generic reason, unsent.</summary>
-    [Fact]
-    public async Task SetWhoisPrivacyAsync_OnWithoutAConsentAddress_IsRefusedWithTheGenericReason()
-    {
-        var harness = new GoDaddyHarness();
-        harness.Hold(Name);
-        var context = Flag(harness, true) with { Connection = harness.Connection() with { ClientIp = null } };
-
-        var result = await harness.Plugin.SetWhoisPrivacyAsync(context, CancellationToken.None);
-
-        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
-        Assert.Empty(harness.Server.Changes);
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
     /// <summary>The contact is read from the domain, and its printed form hides the personal data.</summary>

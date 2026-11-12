@@ -30,14 +30,11 @@ internal static class GoDaddyOperations
     /// <summary>Replaces the contacts of a domain.</summary>
     public const string ChangeContacts = "ChangeContacts";
 
-    /// <summary>Buys WHOIS privacy.</summary>
-    public const string PurchasePrivacy = "PurchasePrivacy";
-
-    /// <summary>Cancels WHOIS privacy.</summary>
-    public const string CancelPrivacy = "CancelPrivacy";
-
     /// <summary>Reads the records of a zone.</summary>
     public const string GetRecords = "GetRecords";
+
+    /// <summary>Reads the records of one type and name.</summary>
+    public const string GetRecordSet = "GetRecordSet";
 
     /// <summary>Adds records to a zone.</summary>
     public const string AddRecords = "AddRecords";

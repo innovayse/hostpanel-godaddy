@@ -3,7 +3,6 @@ using Hostpanel.Sdk.Plugins.Registrar;
 using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
-using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 
@@ -20,18 +19,13 @@ internal sealed class GoDaddySettingsOperations
     /// <summary>Reads what the account holds before an operation changes it.</summary>
     private readonly GoDaddyDomainLoader _loader;
 
-    /// <summary>The clock that stamps the consent of a privacy purchase.</summary>
-    private readonly TimeProvider _time;
-
     /// <summary>Initializes a new instance of the <see cref="GoDaddySettingsOperations"/> class.</summary>
     /// <param name="api">The calls to GoDaddy.</param>
     /// <param name="loader">Reads what the account holds before an operation changes it.</param>
-    /// <param name="time">The clock that stamps the consent of a privacy purchase.</param>
-    public GoDaddySettingsOperations(IGoDaddyApi api, GoDaddyDomainLoader loader, TimeProvider time)
+    public GoDaddySettingsOperations(IGoDaddyApi api, GoDaddyDomainLoader loader)
     {
         _api = api;
         _loader = loader;
-        _time = time;
     }
 
     /// <summary>Unlocks a domain so that it can leave; its authorization code is then read separately.</summary>
@@ -160,11 +154,18 @@ internal sealed class GoDaddySettingsOperations
         return await ChangeAsync(loaded, GoDaddyDomainChange.Lock(context.Enabled), RegistrarRefusalReason.Other, ct);
     }
 
-    /// <summary>Switches WHOIS privacy of a domain. Switching it on buys it, with the agreements accepted.</summary>
+    /// <summary>Answers a switch of WHOIS privacy: applied when the state matches, otherwise not supported.</summary>
+    /// <remarks>
+    /// The published Domains v1 and v2 files have no call that buys or cancels privacy for a domain the account
+    /// holds: the v1 file has no privacy path, and the v2 path needs a customer id that the connection the host
+    /// passes does not carry. Privacy is bought only with the registration or the transfer, through the documented
+    /// <c>privacy</c> flag.
+    /// </remarks>
     /// <param name="context">The account, the domain and the wanted state.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a domain already in the state, <c>NotFound</c> or a refusal.
+    /// <c>AlreadyApplied</c> for a domain already in the state, <c>NotFound</c>, a refusal of the read, or
+    /// <c>NotSupported</c> for a change.
     /// </returns>
     public async Task<OperationResult<RegistrarRefusalReason>> SetWhoisPrivacyAsync(
         RegistrarFlagContext context,
@@ -176,15 +177,9 @@ internal sealed class GoDaddySettingsOperations
             return GoDaddyOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other);
         }
 
-        if (loaded.Value.Privacy == context.Enabled)
-        {
-            return OperationResult<RegistrarRefusalReason>.AlreadyDone();
-        }
-
-        var reply = context.Enabled
-            ? await PurchasePrivacyAsync(loaded, ct)
-            : await _api.CancelPrivacyAsync(loaded.Connection, loaded.Name, ct);
-        return Answer(reply, RegistrarRefusalReason.Other);
+        return loaded.Value.Privacy == context.Enabled
+            ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
+            : OperationResult<RegistrarRefusalReason>.NotSupported();
     }
 
     /// <summary>Reads the registrant contact of a domain.</summary>
@@ -252,27 +247,6 @@ internal sealed class GoDaddySettingsOperations
     {
         var reply = await _api.ChangeDomainAsync(loaded.Connection, loaded.Name, change, ct);
         return Answer(reply, whenInvalid);
-    }
-
-    /// <summary>Buys WHOIS privacy for a domain, with the agreements GoDaddy lists for it accepted.</summary>
-    /// <param name="loaded">The domain as it was read.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the refusal; without a consent address it is refused and sends nothing.</returns>
-    private async Task<GoDaddyReply> PurchasePrivacyAsync(GoDaddyLoaded<GoDaddyDomainInfo> loaded, CancellationToken ct)
-    {
-        if (loaded.Connection.ConsentAddress is not { } agreedBy)
-        {
-            return GoDaddyReply.Refused(GoDaddyFailure.ConsentAddressMissing);
-        }
-
-        var agreements = await _api.GetAgreementKeysAsync(loaded.Connection, loaded.Name.Tld, true, false, ct);
-        if (agreements.Failure is { } failure)
-        {
-            return GoDaddyReply.Refused(failure);
-        }
-
-        var consent = new GoDaddyConsent(_time.GetUtcNow(), agreedBy, agreements.Value);
-        return await _api.PurchasePrivacyAsync(loaded.Connection, loaded.Name, consent, ct);
     }
 
     /// <summary>Answers a change from the reply of GoDaddy.</summary>

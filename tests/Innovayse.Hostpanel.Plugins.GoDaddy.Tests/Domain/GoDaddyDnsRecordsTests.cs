@@ -103,19 +103,6 @@ public sealed class GoDaddyDnsRecordsTests
         Assert.False(GoDaddyDnsRecords.Satisfies(held, held with { Ttl = 3600 }));
     }
 
-    /// <summary>A set holds the records of one type and name, in their order.</summary>
-    [Fact]
-    public void SetOf_PicksTheRecordsOfOneTypeAndName()
-    {
-        var first = Record(RegistrarDnsRecordType.A, "www", "192.0.2.1");
-        var other = Record(RegistrarDnsRecordType.A, "api", "192.0.2.3");
-        var second = Record(RegistrarDnsRecordType.A, "WWW", "192.0.2.2");
-
-        var set = GoDaddyDnsRecords.SetOf([first, other, second], first);
-
-        Assert.Equal(new[] { first, second }, set);
-    }
-
     /// <summary>Replacing a record puts the updated one in its place and leaves the others.</summary>
     [Fact]
     public void Replace_PutsTheUpdatedRecordInThePlaceOfTheCurrentOne()

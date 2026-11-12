@@ -9,13 +9,21 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Wire;
 /// <param name="NameLast">The last name. Personal data.</param>
 /// <param name="Organization">The organization, or null. Personal data.</param>
 /// <param name="Phone">The phone number. Personal data.</param>
+/// <param name="ExposeRegistrantOrganization">
+/// Whether the organization shows in WHOIS; required when a contact is sent, so it is null only on a contact read.
+/// </param>
+/// <param name="ExposeWhois">
+/// Whether the contact shows in WHOIS; required when a contact is sent, so it is null only on a contact read.
+/// </param>
 internal sealed record GoDaddyContactWire(
     GoDaddyAddressWire? AddressMailing,
     string? Email,
     string? NameFirst,
     string? NameLast,
     string? Organization,
-    string? Phone)
+    string? Phone,
+    bool? ExposeRegistrantOrganization = null,
+    bool? ExposeWhois = null)
 {
     /// <summary>Prints the record without its members, so the generated ToString never reveals personal data.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>

@@ -1,6 +1,7 @@
 using System.Net;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
@@ -12,14 +13,18 @@ internal sealed class ClientRig
     public ClientRig(ScriptedHandler handler)
     {
         Handler = handler;
+        Time = new FakeTimeProvider(GoDaddyHarness.Now);
         Logger = new RecordingLogger<GoDaddyApiClient>();
         Client = new GoDaddyApiClient(
-            new GoDaddyHttp(new FakeTransport(handler), TimeSpan.FromSeconds(30)),
+            new GoDaddyHttp(new FakeTransport(handler), GoDaddyHarness.Deadline, Time),
             Logger);
     }
 
     /// <summary>Gets the handler, which holds the requests that were sent.</summary>
     public ScriptedHandler Handler { get; }
+
+    /// <summary>Gets the clock the deadline of every call runs on.</summary>
+    public FakeTimeProvider Time { get; }
 
     /// <summary>Gets the logger the client writes to.</summary>
     public RecordingLogger<GoDaddyApiClient> Logger { get; }

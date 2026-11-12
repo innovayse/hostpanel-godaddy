@@ -37,7 +37,7 @@ internal sealed class GoDaddyDomainLoader
         return LoadAsync(raw, domain, (connection, name) => _api.GetDomainAsync(connection, name, ct));
     }
 
-    /// <summary>Reads the DNS records GoDaddy holds for a domain.</summary>
+    /// <summary>Reads every DNS record GoDaddy holds for a domain.</summary>
     /// <param name="raw">The account as the host hands it over.</param>
     /// <param name="domain">The domain the host names.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -48,6 +48,21 @@ internal sealed class GoDaddyDomainLoader
         CancellationToken ct)
     {
         return LoadAsync(raw, domain, (connection, name) => _api.GetRecordsAsync(connection, name, ct));
+    }
+
+    /// <summary>Reads the DNS records GoDaddy holds for one set of a domain: one type and name.</summary>
+    /// <param name="raw">The account as the host hands it over.</param>
+    /// <param name="domain">The domain the host names.</param>
+    /// <param name="like">A record that names the set by its type and name.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The records of the set, or the failure, as for <see cref="LoadDomainAsync"/>.</returns>
+    public Task<GoDaddyLoaded<IReadOnlyList<RegistrarDnsRecord>>> LoadRecordSetAsync(
+        RegistrarConnection raw,
+        RegistrarDomain domain,
+        RegistrarDnsRecord like,
+        CancellationToken ct)
+    {
+        return LoadAsync(raw, domain, (connection, name) => _api.GetRecordSetAsync(connection, name, like, ct));
     }
 
     /// <summary>Checks the account and the name, and then reads what the account holds with the given call.</summary>

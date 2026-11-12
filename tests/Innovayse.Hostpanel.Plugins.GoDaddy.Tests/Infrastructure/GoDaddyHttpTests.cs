@@ -1,7 +1,9 @@
 using System.Net;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Infrastructure;
 
@@ -15,11 +17,14 @@ public sealed class GoDaddyHttpTests
 
     /// <summary>Builds the client over a handler.</summary>
     /// <param name="handler">The handler.</param>
-    /// <param name="deadline">The longest a call may take.</param>
+    /// <param name="time">The clock the deadline runs on, or null for one the test never moves.</param>
     /// <returns>The client.</returns>
-    private static GoDaddyHttp Http(ScriptedHandler handler, TimeSpan? deadline = null)
+    private static GoDaddyHttp Http(ScriptedHandler handler, FakeTimeProvider? time = null)
     {
-        return new GoDaddyHttp(new FakeTransport(handler), deadline ?? TimeSpan.FromSeconds(30));
+        return new GoDaddyHttp(
+            new FakeTransport(handler),
+            GoDaddyHarness.Deadline,
+            time ?? new FakeTimeProvider(GoDaddyHarness.Now));
     }
 
     /// <summary>Builds a read call.</summary>
@@ -88,6 +93,7 @@ public sealed class GoDaddyHttpTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
+        Assert.Equal(GoDaddyUnavailableKind.RateLimited, thrown.Kind);
         Assert.Contains("HTTP 429", thrown.Message, StringComparison.Ordinal);
         Assert.Contains(GoDaddyOperations.GetDomain, thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
@@ -109,6 +115,7 @@ public sealed class GoDaddyHttpTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
+        Assert.Equal(GoDaddyUnavailableKind.ServerError, thrown.Kind);
         Assert.Contains($"HTTP {(int)status}", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(BodyMarker, thrown.Message, StringComparison.Ordinal);
     }
@@ -123,10 +130,13 @@ public sealed class GoDaddyHttpTests
             return ScriptedHandler.Reply(HttpStatusCode.OK, "{}");
         });
 
-        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
-            () => Http(handler, TimeSpan.FromMilliseconds(50))
-                .SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+        var time = new FakeTimeProvider(GoDaddyHarness.Now);
+        var pending = Http(handler, time).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None);
+        time.Advance(GoDaddyHarness.Deadline);
 
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(() => pending);
+
+        Assert.Equal(GoDaddyUnavailableKind.Timeout, thrown.Kind);
         Assert.DoesNotContain("HTTP", thrown.Message, StringComparison.Ordinal);
     }
 
@@ -139,11 +149,34 @@ public sealed class GoDaddyHttpTests
             Content = new StreamContent(new StallingStream()),
         }));
 
-        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
-            () => Http(handler, TimeSpan.FromMilliseconds(50))
-                .SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
+        var time = new FakeTimeProvider(GoDaddyHarness.Now);
+        var pending = Http(handler, time).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None);
+        time.Advance(GoDaddyHarness.Deadline);
 
+        var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(() => pending);
+
+        Assert.Equal(GoDaddyUnavailableKind.Timeout, thrown.Kind);
         Assert.DoesNotContain("HTTP", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A call that is not past its deadline yet is still waiting for the answer.</summary>
+    [Fact]
+    public async Task SendAsync_ClockShortOfTheDeadline_KeepsWaiting()
+    {
+        var handler = new ScriptedHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return ScriptedHandler.Reply(HttpStatusCode.OK, "{}");
+        });
+        using var source = new CancellationTokenSource();
+        var time = new FakeTimeProvider(GoDaddyHarness.Now);
+        var pending = Http(handler, time).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), source.Token);
+
+        time.Advance(GoDaddyHarness.Deadline - TimeSpan.FromSeconds(1));
+
+        Assert.False(pending.IsCompleted);
+        await source.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
     }
 
     /// <summary>A caller that cancels gets a cancellation, not an unavailable GoDaddy.</summary>
@@ -156,10 +189,11 @@ public sealed class GoDaddyHttpTests
             return ScriptedHandler.Reply(HttpStatusCode.OK, "{}");
         });
         using var source = new CancellationTokenSource();
-        source.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var pending = Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), source.Token);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), source.Token));
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
     }
 
     /// <summary>A body that never ends is not read to the end: the read stops at the limit.</summary>
@@ -233,6 +267,7 @@ public sealed class GoDaddyHttpTests
         var thrown = await Assert.ThrowsAsync<GoDaddyUnavailableException>(
             () => Http(handler).SendAsync(GoDaddyHarness.CheckedConnection(), Get(), CancellationToken.None));
 
+        Assert.Equal(GoDaddyUnavailableKind.Unreachable, thrown.Kind);
         Assert.Null(thrown.InnerException);
         Assert.DoesNotContain("hidden-host", thrown.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("socket detail", thrown.ToString(), StringComparison.Ordinal);

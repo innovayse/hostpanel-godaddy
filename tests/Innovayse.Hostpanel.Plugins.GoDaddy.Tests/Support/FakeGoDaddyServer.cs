@@ -171,6 +171,16 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         return Json(HttpStatusCode.NotFound, new JsonObject { ["message"] = "Nothing is held under that name." });
     }
 
+    /// <summary>
+    /// Builds the answer to a call the state of the domain does not allow: a 409. The error guide names no code for it,
+    /// so the body carries none.
+    /// </summary>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage Conflict()
+    {
+        return Json(HttpStatusCode.Conflict, new JsonObject { ["message"] = "The state does not allow it." });
+    }
+
     /// <summary>Builds the empty answer of a change that worked.</summary>
     /// <returns>The response.</returns>
     private static HttpResponseMessage NoContent()
@@ -276,15 +286,9 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
             case "renew" when method == HttpMethod.Post:
                 domain.Expires = domain.Expires.AddYears((int?)ParseBody(request.Body)["period"] ?? 1);
                 return Order();
-            case "privacy/purchase" when method == HttpMethod.Post:
-                domain.Privacy = true;
-                return Order();
-            case "privacy" when method == HttpMethod.Delete:
-                domain.Privacy = false;
-                return NoContent();
             case "records":
                 return method == HttpMethod.Get
-                    ? Json(HttpStatusCode.OK, ReadZone(name))
+                    ? Json(HttpStatusCode.OK, ReadRecords(_zones[name]))
                     : AppendRecords(name, ParseBody(request.Body));
             default:
                 return RouteRecordSet(name, method, segments, request.Body);
@@ -307,7 +311,12 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         var zone = _zones[name];
         var type = segments[4];
         var host = segments[5];
-        zone.RemoveAll(record => record.Type == type && record.Name == host);
+        if (method == HttpMethod.Get)
+        {
+            return Json(HttpStatusCode.OK, ReadRecords(zone.Where(record => InSet(record, type, host))));
+        }
+
+        zone.RemoveAll(record => InSet(record, type, host));
         if (method == HttpMethod.Put)
         {
             foreach (var item in ParseBody(body).AsArray())
@@ -322,6 +331,16 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         }
 
         return NoContent();
+    }
+
+    /// <summary>Tells whether a record is in the set of a type and name; a name ignores case in a zone.</summary>
+    /// <param name="record">The record.</param>
+    /// <param name="type">The record type word.</param>
+    /// <param name="host">The record name.</param>
+    /// <returns>True when the record is in the set.</returns>
+    private static bool InSet(FakeRecord record, string type, string host)
+    {
+        return record.Type == type && string.Equals(record.Name, host, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Answers an availability check.</summary>
@@ -362,12 +381,12 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
 
         if (_domains.ContainsKey(name))
         {
-            return Error(HttpStatusCode.Conflict, "DUPLICATE_DOMAIN");
+            return Conflict();
         }
 
         if (TakenNames.Contains(name))
         {
-            return Error(HttpStatusCode.UnprocessableEntity, "UNAVAILABLE_DOMAIN");
+            return Error(HttpStatusCode.UnprocessableEntity, "DOMAIN_NOT_AVAILABLE");
         }
 
         if (string.IsNullOrEmpty((string?)body["contactRegistrant"]?["nameFirst"]))
@@ -395,7 +414,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
     {
         if (_domains.ContainsKey(name))
         {
-            return Error(HttpStatusCode.Conflict, "DUPLICATE_DOMAIN");
+            return Conflict();
         }
 
         var domain = new FakeDomain
@@ -460,13 +479,13 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
             new JsonObject { ["orderId"] = _nextOrder++, ["itemCount"] = 1, ["total"] = 11990000 });
     }
 
-    /// <summary>Writes the zone of a domain as GoDaddy lists it.</summary>
-    /// <param name="name">The domain name.</param>
-    /// <returns>The records.</returns>
-    private JsonArray ReadZone(string name)
+    /// <summary>Writes records as GoDaddy lists them.</summary>
+    /// <param name="source">The records.</param>
+    /// <returns>The records in GoDaddy's shape.</returns>
+    private static JsonArray ReadRecords(IEnumerable<FakeRecord> source)
     {
         var records = new JsonArray();
-        foreach (var record in _zones[name])
+        foreach (var record in source)
         {
             var item = new JsonObject
             {

@@ -144,37 +144,6 @@ internal interface IGoDaddyApi
         RegistrarContact contact,
         CancellationToken ct);
 
-    /// <summary>Buys WHOIS privacy for a domain.</summary>
-    /// <param name="connection">The account.</param>
-    /// <param name="domain">The domain.</param>
-    /// <param name="consent">The accepted agreements.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the refusal.</returns>
-    /// <exception cref="GoDaddyUnavailableException">
-    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
-    /// </exception>
-    /// <exception cref="GoDaddyUnexpectedReplyException">
-    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
-    /// </exception>
-    Task<GoDaddyReply> PurchasePrivacyAsync(
-        GoDaddyConnection connection,
-        GoDaddyDomainName domain,
-        GoDaddyConsent consent,
-        CancellationToken ct);
-
-    /// <summary>Cancels WHOIS privacy of a domain.</summary>
-    /// <param name="connection">The account.</param>
-    /// <param name="domain">The domain.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, or the refusal.</returns>
-    /// <exception cref="GoDaddyUnavailableException">
-    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
-    /// </exception>
-    /// <exception cref="GoDaddyUnexpectedReplyException">
-    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
-    /// </exception>
-    Task<GoDaddyReply> CancelPrivacyAsync(GoDaddyConnection connection, GoDaddyDomainName domain, CancellationToken ct);
-
     /// <summary>Reads every record of the zone that the plugin can represent.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The domain.</param>
@@ -189,6 +158,25 @@ internal interface IGoDaddyApi
     Task<GoDaddyReply<IReadOnlyList<RegistrarDnsRecord>>> GetRecordsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
+        CancellationToken ct);
+
+    /// <summary>Reads one set of the zone: every record of one type and name.</summary>
+    /// <param name="connection">The account.</param>
+    /// <param name="domain">The domain.</param>
+    /// <param name="like">A record that names the set by its type and name.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The records of the set that the plugin can represent, none for a set the zone lacks.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The type of <paramref name="like"/> cannot be written.</exception>
+    Task<GoDaddyReply<IReadOnlyList<RegistrarDnsRecord>>> GetRecordSetAsync(
+        GoDaddyConnection connection,
+        GoDaddyDomainName domain,
+        RegistrarDnsRecord like,
         CancellationToken ct);
 
     /// <summary>Adds records to the zone without touching the ones that are there.</summary>
