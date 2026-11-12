@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 
@@ -103,8 +104,8 @@ internal sealed record GoDaddyConnection(string Key, string Secret, string? Cons
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Key = ").Append(GoDaddyMask.Text);
-        builder.Append(", Secret = ").Append(GoDaddyMask.Text);
+        builder.Append("Key = ").Append(SecretMask.Text);
+        builder.Append(", Secret = ").Append(SecretMask.Text);
         builder.Append(", ConsentAddress = ").Append(ConsentAddress);
         builder.Append(", BaseUri = ").Append(BaseUri);
         return true;

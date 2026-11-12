@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
@@ -22,7 +23,7 @@ internal sealed record GoDaddyTransfer(
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Domain = ").Append(Domain);
-        builder.Append(", AuthCode = ").Append(GoDaddyMask.Text);
+        builder.Append(", AuthCode = ").Append(SecretMask.Text);
         builder.Append(", Privacy = ").Append(Privacy);
         builder.Append(", Contact = ").Append(Contact);
         builder.Append(", Consent = ").Append(Consent);

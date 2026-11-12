@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain.Enums;
 
@@ -39,7 +40,7 @@ internal sealed record GoDaddyDomainInfo(
         builder.Append(", Privacy = ").Append(Privacy);
         builder.Append(", Locked = ").Append(Locked);
         builder.Append(", Nameservers = ").Append(Nameservers.Count);
-        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : GoDaddyMask.Text);
+        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : SecretMask.Text);
         builder.Append(", Registrant = ").Append(Registrant);
         return true;
     }
