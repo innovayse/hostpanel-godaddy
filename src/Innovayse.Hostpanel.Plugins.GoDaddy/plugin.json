@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "godaddy",
   "name": "GoDaddy",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Domain registrar through the GoDaddy Domains API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers and DNS records.",
   "type": "Registrar",
@@ -55,7 +55,7 @@
   "locales": {
     "en": {
       "setting.apiKey": "API key",
-      "setting.apiKey.help": "The key of a GoDaddy API key pair, created on the GoDaddy developer portal. Use one pair for production and another for the OTE test environment. It is stored encrypted and never shown again.",
+      "setting.apiKey.help": "The key of a GoDaddy API key pair, created on the GoDaddy developer portal. Use one pair for production and another for the OTE test environment. It is stored encrypted and never shown again. GoDaddy opens the Domains API only to accounts with enough domains, so a smaller account is refused whatever the key.",
       "setting.apiSecret": "API secret",
       "setting.apiSecret.help": "The secret of the same GoDaddy API key pair. It is stored encrypted and never shown again.",
       "setting.clientIp": "Consent IP address",
@@ -65,7 +65,7 @@
     },
     "ru": {
       "setting.apiKey": "Ключ API",
-      "setting.apiKey.help": "Ключ пары ключей API GoDaddy, созданной на портале разработчика GoDaddy. Для рабочей среды и для тестовой среды OTE нужны разные пары. Хранится в зашифрованном виде и больше не показывается.",
+      "setting.apiKey.help": "Ключ пары ключей API GoDaddy, созданной на портале разработчика GoDaddy. Для рабочей среды и для тестовой среды OTE нужны разные пары. Хранится в зашифрованном виде и больше не показывается. GoDaddy открывает API доменов только аккаунтам с достаточным числом доменов, поэтому меньшему аккаунту отказывают при любом ключе.",
       "setting.apiSecret": "Секрет API",
       "setting.apiSecret.help": "Секрет той же пары ключей API GoDaddy. Хранится в зашифрованном виде и больше не показывается.",
       "setting.clientIp": "IP-адрес согласия",
@@ -75,7 +75,7 @@
     },
     "hy": {
       "setting.apiKey": "API բանալի",
-      "setting.apiKey.help": "GoDaddy-ի API բանալիների զույգի բանալին, որը ստեղծվել է GoDaddy-ի մշակողների պորտալում։ Արտադրական և OTE թեստային միջավայրերի համար օգտագործեք տարբեր զույգեր։ Պահվում է գաղտնագրված և այլևս չի ցուցադրվում։",
+      "setting.apiKey.help": "GoDaddy-ի API բանալիների զույգի բանալին, որը ստեղծվել է GoDaddy-ի մշակողների պորտալում։ Արտադրական և OTE թեստային միջավայրերի համար օգտագործեք տարբեր զույգեր։ Պահվում է գաղտնագրված և այլևս չի ցուցադրվում։ GoDaddy-ն Domains API-ը բացում է միայն բավարար թվով դոմեններ ունեցող հաշիվներին, ուստի փոքր հաշվին մերժում են ցանկացած բանալիով։",
       "setting.apiSecret": "API գաղտնաբառ",
       "setting.apiSecret.help": "GoDaddy-ի նույն API բանալիների զույգի գաղտնաբառը։ Պահվում է գաղտնագրված և այլևս չի ցուցադրվում։",
       "setting.clientIp": "Համաձայնության IP հասցե",

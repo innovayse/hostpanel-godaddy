@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Hostpanel.Sdk.Plugins.Results;
@@ -27,8 +28,13 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 /// GoDaddy's Domains API has no e-mail forwarding, no DNS management switch and no WHOIS lookup, so the optional
 /// interfaces for those are not implemented and the manifest does not declare their capabilities.
 /// </para>
+/// <para>
+/// It implements <see cref="IPluginStatus"/>, so the Integrations page shows the connection test run with the saved
+/// settings, with a sentence of its own for a missing consent address and for an account GoDaddy does not open the
+/// Domains API to.
+/// </para>
 /// </remarks>
-public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOperationsPlugin
+public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOperationsPlugin, IPluginStatus
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "godaddy";
@@ -252,5 +258,25 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
         CancellationToken ct)
     {
         return _account.TestConnectionAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Reads the saved settings (the status check has no connection to take them from) and runs the connection test,
+    /// the read of one domain, with them. The detail never carries the key, the secret or a word GoDaddy wrote.
+    /// </remarks>
+    public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
+    {
+        var testMode = bool.TryParse(GetConfig(GoDaddyConfigKeys.TestMode), out var saved)
+            ? saved
+            : GoDaddyConfigKeys.TestModeDefault;
+        var connection = new RegistrarConnection(
+            GetConfig(GoDaddyConfigKeys.ApiKey),
+            GetConfig(GoDaddyConfigKeys.ApiSecret),
+            null,
+            GetConfig(GoDaddyConfigKeys.ConsentAddress),
+            testMode);
+        var test = await TestConnectionAsync(new RegistrarTestConnectionContext(connection), ct);
+        return GoDaddyStatusReports.From(test, connection);
     }
 }

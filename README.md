@@ -8,7 +8,7 @@ the GoDaddy Domains API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `godaddy`, type `Registrar`, capability `registrarOperations`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -49,6 +49,12 @@ first call and on every repeat.
   `/v1/domains/{domain}/records/{type}/{name}`, `PATCH /v1/domains/{domain}/records`): See below.
 - **Test the connection** (`GET /v1/domains?limit=1`): Never throws for a GoDaddy that cannot be reached; a rejected key
   pair is `AuthenticationFailed`. It records no agreement, so it needs no `client_ip`. No version or count is made up.
+- **Status** (`GET /v1/domains?limit=1`): The optional `IPluginStatus`, shown on the Integrations page. It reads the saved
+  settings and runs the connection test with them. Healthy for a production account that works, degraded for a working
+  account with no usable consent address (every registration and transfer would be refused, and the sentence says so,
+  because the contract has no refusal reason for a configuration fault) or for the OTE test environment, unavailable for
+  missing settings, a refused key pair or a GoDaddy that does not answer. The sentence for a refused key pair names the
+  account size limit below as the other cause.
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
 
@@ -153,9 +159,20 @@ The settings are the ones the host maps to the connection:
 - `api_username` sets the connection member `AccountName`: The key of the GoDaddy API key pair. Stored encrypted.
 - `api_key` sets the connection member `ApiKey`: The secret of the same pair. Stored encrypted.
 - `client_ip` sets the connection member `ClientIp`: The address recorded with the agreements as the address of the
-  person who accepted them. A registration and a transfer are refused as `Other` without it, and nothing is sent. The
-  connection test does not need it.
+  person who accepted them. A registration and a transfer are refused as `Other` without it, and nothing is sent: the
+  contract has no reason for a configuration fault, so the status on the Integrations page names it with a sentence of
+  its own. The connection test does not need it.
 - `test_mode` sets the connection member `TestMode`: Use the OTE test environment.
+
+### Access to the Domains API for small accounts
+
+GoDaddy limits who may use the Domains API. As far as GoDaddy's help page and its support state it, an account needs at
+least one active domain for the Domains API and 50 or more active domains for the availability check; the rule has
+changed more than once, so confirm the current one with GoDaddy before you rely on a figure. An account below the limit
+is answered 403 `ACCESS_DENIED`, whatever the key, and the test environment (OTE) is not limited. The plugin cannot tell
+that refusal from a wrong key pair, because both are an access refusal: an operation answers `AccessDenied`, and the
+status on the Integrations page says in a sentence that the account size limit is the other cause. The help of the API
+key setting says it too.
 
 The pair goes in the `Authorization: sso-key {key}:{secret}` header and nowhere else. A key or secret with a character
 outside letters, digits, hyphen and underscore is refused before anything is sent.
@@ -164,8 +181,20 @@ The current GoDaddy documentation recommends a personal access token (`Authoriza
 requires. The plugin calls the Domains v1 API, for which the documentation says the `sso-key` credential is still
 supported (and a personal access token is accepted as well). It also marks `sso-key` as deprecated for Domains through
 2026. The plugin keeps `sso-key` for now, in the one place that builds the header (`GoDaddyHttp`), and the key pair is
-the only credential the host passes. Check on the OTE environment that the key pair is still accepted before a release,
-and plan the move to a token when the host can pass one.
+the only credential the host passes. Check on the OTE environment that the key pair is still accepted before a release.
+
+The plan for the move, which needs a live account and the host to pass a token before it can start:
+
+1. The one place that builds the header is `GoDaddyHttp`; the move changes that class and the two secret settings
+   (`api_username`, `api_key`), which become one personal access token. Add the token as a new setting and read the old
+   pair as a fallback for one release (`rules/naming.md` forbids renaming a setting), then remove the pair.
+2. The published Domains v2 OpenAPI file (`https://developer.godaddy.com/openapi/domains-v2.json`) declares bearer
+   authentication only, so the customer scoped v2 calls (cancel a transfer in, change privacy, redemption) cannot be sent
+   with `sso-key` at all. They also need the customer id of the account (read with `includes=customerId` on
+   `GET /v1/shoppers/{shopperId}`) and answer 202, so the result is read from the action of the domain afterwards. They
+   wait for the move; until then the operations answer not supported.
+3. Domains v3 (`https://developer.godaddy.com/openapi/domains-v3.json`) takes a bearer token as well, and is the target
+   for the calls the v1 API lacks.
 
 Production (`https://api.godaddy.com`) and the OTE test environment (`https://api.ote-godaddy.com`) never mix.
 `GoDaddyConnection` picks the address in one place: with the test mode on the address is the OTE host, with it off the
@@ -180,7 +209,9 @@ against the real one. No call has been made to GoDaddy. What the published files
 These are the points that are still unverified; check them on the OTE environment before the first release:
 
 - The `sso-key` credential is still accepted on the Domains v1 API. The documentation marks it as deprecated for Domains
-  through 2026; this is a release check, and the plan is a move to a token when the host can pass one.
+  through 2026; this is a release check, and the plan is above.
+- The exact current eligibility rule of the Domains API for small accounts (see above), and that the refusal is a 403
+  `ACCESS_DENIED` on every call and not on the availability check alone.
 - The host maps `api_username` to the connection's account name and `api_key` to its API key, and passes `client_ip` and
   `test_mode`.
 - `GET /v1/domains/{domain}` answers a domain the account does not hold with a 404 (the guide names no code for it, and
