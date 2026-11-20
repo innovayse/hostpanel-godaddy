@@ -4,10 +4,27 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- The optional `IPluginStatus`: the Integrations page shows the connection test (`GET /v1/domains?limit=1`) run with the
+  saved settings. A production account that works is healthy; the OTE test environment, and a working account with no
+  usable consent address, are degraded, each with a sentence of its own, so a missing consent address is a named
+  configuration problem and not only the generic refusal `Other` of an operation; missing settings, a refused key pair
+  and a GoDaddy that does not answer are unavailable. The detail never carries the key, the secret or a word GoDaddy
+  wrote.
+- `GoDaddyConfigKeys` holds the keys of the four settings once.
 
 ### Changed
 
+- The help of the API key setting and the README say that GoDaddy opens the Domains API only to accounts with enough
+  domains and refuses a smaller account whatever the key, and the status sentence for a refused key pair names it. The
+  README states the rule as far as GoDaddy's help page gives it and lists it under the points to verify.
+- The README holds the plan for the move from `sso-key` to a bearer token, and records that the published Domains v2 file
+  accepts bearer authentication only, so the customer scoped calls wait for it.
+- Built on `Hostpanel.Sdk` 3.10.0, pinned as `[3.10.0]`. `sdkVersion` in `plugin.json` stays `1.0`, the one value the
+  host supports.
 - The README tells how to refresh the status words and their count, which are copied by hand from the published Domains
   v1 OpenAPI file: the address of the file, the command that lists the words and the places to change together.
 - The test of the contact members asserts with `Assert.NotNull` that every role holds a contact, instead of using the

@@ -110,7 +110,15 @@ public sealed class PluginManifestTests
     {
         var settings = Load().GetSettings().ToDictionary(setting => setting.Key);
 
-        Assert.Equal(new[] { "api_username", "api_key", "client_ip", "test_mode" }, settings.Keys);
+        Assert.Equal(
+            new[]
+            {
+                GoDaddyConfigKeys.ApiKey,
+                GoDaddyConfigKeys.ApiSecret,
+                GoDaddyConfigKeys.ConsentAddress,
+                GoDaddyConfigKeys.TestMode,
+            },
+            settings.Keys);
         Assert.Equal(PluginSettingType.Secret, settings["api_username"].Type);
         Assert.Equal(PluginSettingType.Secret, settings["api_key"].Type);
         Assert.Equal(PluginSettingType.Text, settings["client_ip"].Type);
@@ -119,7 +127,21 @@ public sealed class PluginManifestTests
         Assert.True(settings["api_key"].Required);
         Assert.True(settings["client_ip"].Required);
         Assert.False(settings["test_mode"].Required);
-        Assert.Equal("false", settings["test_mode"].Default);
+        Assert.Equal(GoDaddyConfigKeys.TestModeDefault.ToString().ToLowerInvariant(), settings["test_mode"].Default);
+    }
+
+    /// <summary>
+    /// The help of the API key tells the admin, in every language, that GoDaddy opens the Domains API only to accounts
+    /// with enough domains, so a refusal for that reason is not mistaken for a wrong key.
+    /// </summary>
+    [Fact]
+    public void Manifest_ApiKeyHelpNamesTheAccountSizeLimit()
+    {
+        var locales = Load().Locales;
+
+        Assert.Contains("enough domains", locales["en"]["setting.apiKey.help"], StringComparison.Ordinal);
+        Assert.Contains("достаточным числом доменов", locales["ru"]["setting.apiKey.help"], StringComparison.Ordinal);
+        Assert.Contains("բավարար թվով դոմեններ", locales["hy"]["setting.apiKey.help"], StringComparison.Ordinal);
     }
 
     /// <summary>Every label and help text the manifest points at is written in English, Russian and Armenian.</summary>
@@ -174,7 +196,7 @@ public sealed class PluginManifestTests
         var packages = RepositoryFiles.ReadText("Directory.Packages.props");
 
         Assert.Equal(3, reference.Version?.Major);
-        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.7.0]\" />";
+        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.10.0]\" />";
         Assert.Contains(pin, packages, StringComparison.Ordinal);
     }
 }
