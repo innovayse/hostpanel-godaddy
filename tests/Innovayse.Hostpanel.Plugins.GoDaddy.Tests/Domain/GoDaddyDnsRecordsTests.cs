@@ -26,13 +26,14 @@ public sealed class GoDaddyDnsRecordsTests
         return new RegistrarDnsRecord(null, type, host, value, ttl, priority);
     }
 
-    /// <summary>Every type but the service record is supported.</summary>
+    /// <summary>Every type but the service record and the certification authority record is supported.</summary>
     [Fact]
-    public void IsSupported_ServiceRecord_IsTheOnlyTypeWithoutSupport()
+    public void IsSupported_ServiceAndAuthorityRecords_AreTheOnlyTypesWithoutSupport()
     {
         foreach (var type in Enum.GetValues<RegistrarDnsRecordType>())
         {
-            Assert.Equal(type != RegistrarDnsRecordType.Srv, GoDaddyDnsRecords.IsSupported(type));
+            var unsupported = type is RegistrarDnsRecordType.Srv or RegistrarDnsRecordType.Caa;
+            Assert.Equal(!unsupported, GoDaddyDnsRecords.IsSupported(type));
         }
     }
 
