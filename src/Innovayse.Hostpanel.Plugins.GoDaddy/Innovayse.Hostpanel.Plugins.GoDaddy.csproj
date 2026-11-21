@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.GoDaddy</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.GoDaddy</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>GoDaddy domain registrar plugin for Hostpanel: availability, registration, transfer, renewal, nameservers, DNS records and domain settings.</Description>
   </PropertyGroup>
 

@@ -144,6 +144,22 @@ public sealed class PluginManifestTests
         Assert.Contains("բավարար թվով դոմեններ", locales["hy"]["setting.apiKey.help"], StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The settings declare which member of the connection each one fills, so the host builds the connection from
+    /// them whatever they are called. The address the registrar has allow-listed is the client address.
+    /// </summary>
+    [Fact]
+    public void Manifest_DeclaresTheConnectionRoleOfEverySetting()
+    {
+        var roles = Load().GetSettings().ToDictionary(setting => setting.Key, setting => setting.ConnectionRole);
+
+        Assert.Equal(RegistrarConnectionRole.AccountName, roles["api_username"]);
+        Assert.Equal(RegistrarConnectionRole.ApiKey, roles["api_key"]);
+        Assert.Equal(RegistrarConnectionRole.ClientIp, roles["client_ip"]);
+        Assert.Equal(RegistrarConnectionRole.TestMode, roles["test_mode"]);
+        Assert.Equal(4, roles.Count);
+    }
+
     /// <summary>Every label and help text the manifest points at is written in English, Russian and Armenian.</summary>
     [Fact]
     public void Manifest_EveryReferencedTextIsDefinedInEveryLocale()
@@ -196,7 +212,7 @@ public sealed class PluginManifestTests
         var packages = RepositoryFiles.ReadText("Directory.Packages.props");
 
         Assert.Equal(3, reference.Version?.Major);
-        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.10.0]\" />";
+        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.11.0]\" />";
         Assert.Contains(pin, packages, StringComparison.Ordinal);
     }
 }

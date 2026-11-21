@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "godaddy",
   "name": "GoDaddy",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Innovayse",
   "description": "Domain registrar through the GoDaddy Domains API: availability, registration, transfer in, renewal, lock, privacy, contacts, nameservers and DNS records.",
   "type": "Registrar",
@@ -23,6 +23,7 @@
   "settings": [
     {
       "key": "api_username",
+      "connectionRole": "accountName",
       "label": "setting.apiKey",
       "type": "secret",
       "required": true,
@@ -30,6 +31,7 @@
     },
     {
       "key": "api_key",
+      "connectionRole": "apiKey",
       "label": "setting.apiSecret",
       "type": "secret",
       "required": true,
@@ -37,6 +39,7 @@
     },
     {
       "key": "client_ip",
+      "connectionRole": "clientIp",
       "label": "setting.clientIp",
       "type": "text",
       "required": true,
@@ -45,6 +48,7 @@
     },
     {
       "key": "test_mode",
+      "connectionRole": "testMode",
       "label": "setting.testMode",
       "type": "boolean",
       "required": false,
