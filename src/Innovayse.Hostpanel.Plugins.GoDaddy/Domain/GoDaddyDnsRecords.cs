@@ -14,8 +14,8 @@ internal static class GoDaddyDnsRecords
     private const int MaxPriority = 65535;
 
     /// <summary>
-    /// Tells whether the plugin can write records of a type. A service record needs a port and a weight, which the
-    /// contract has no member for.
+    /// Tells whether the plugin can write records of a type. A service record needs a port and a weight, and a
+    /// certification authority record needs a flag and a tag, which the contract has no members for.
     /// </summary>
     /// <param name="type">The record type.</param>
     /// <returns>True for A, AAAA, CNAME, MX, TXT and NS.</returns>

@@ -17,6 +17,9 @@ public sealed class GoDaddyTransferAndRenewalTests
     /// <summary>The authorization code the tests send. Made up.</summary>
     private const string EppCode = "EPP-SECRET-5150";
 
+    /// <summary>The address of the buyer the host sends with the agreement. A documentation address.</summary>
+    private const string BuyerAddress = "198.51.100.7";
+
     /// <summary>Builds a transfer.</summary>
     /// <param name="harness">The harness that holds the account.</param>
     /// <param name="code">The authorization code.</param>
@@ -27,7 +30,8 @@ public sealed class GoDaddyTransferAndRenewalTests
     }
 
     /// <summary>
-    /// A transfer is bought once with the agreements for a transfer, a period of one year and the code trimmed.
+    /// A transfer is bought once with the agreements for a transfer, the default period of one year and the code
+    /// trimmed.
     /// </summary>
     [Fact]
     public async Task TransferAsync_NewDomain_SendsTheTransferWithItsAgreements()
@@ -119,6 +123,116 @@ public sealed class GoDaddyTransferAndRenewalTests
         var harness = new GoDaddyHarness();
 
         RegistrarContract.AssertHidesSecrets(Transfer(harness), EppCode);
+    }
+
+    /// <summary>The years of the transfer are the period GoDaddy is asked for.</summary>
+    [Fact]
+    public async Task TransferAsync_Years_AreSentAsThePeriod()
+    {
+        var harness = new GoDaddyHarness();
+
+        var result = await harness.Plugin.TransferAsync(Transfer(harness) with { Years = 3 }, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var body = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal(3, (int?)body?["period"]);
+    }
+
+    /// <summary>A period outside one to ten years is refused before anything is sent.</summary>
+    /// <param name="years">The period.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task TransferAsync_PeriodOutsideOneToTen_IsRefusedBeforeAnythingIsSent(int years)
+    {
+        var harness = new GoDaddyHarness();
+
+        var result = await harness.Plugin.TransferAsync(
+            Transfer(harness) with { Years = years },
+            CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// The address and the time of the buyer's acceptance are the consent of a transfer, in place of the saved address.
+    /// </summary>
+    [Fact]
+    public async Task TransferAsync_AgreementOfTheBuyer_IsTheConsentInPlaceOfTheSavedAddress()
+    {
+        var harness = new GoDaddyHarness();
+        var acceptedAt = new DateTimeOffset(2026, 11, 12, 9, 30, 15, TimeSpan.Zero);
+        var context = Transfer(harness) with { Agreement = new RegistrarAgreement(BuyerAddress, acceptedAt) };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var body = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal(BuyerAddress, (string?)body?["consent"]?["agreedBy"]);
+        Assert.Equal("2026-11-12T09:30:15Z", (string?)body?["consent"]?["agreedAt"]);
+    }
+
+    /// <summary>A transfer with an address of the buyer that is unusable is refused and nothing is sent.</summary>
+    [Fact]
+    public async Task TransferAsync_AgreementWithAnUnusableAddress_IsRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Transfer(harness) with { Agreement = new RegistrarAgreement("198.51.100", GoDaddyHarness.Now) };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// A transfer without an agreement and without a saved address is refused and nothing is sent: the fallback needs
+    /// the address the operator saved.
+    /// </summary>
+    [Fact]
+    public async Task TransferAsync_NoAgreementAndNoSavedAddress_IsRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Transfer(harness) with { Connection = harness.Connection() with { ClientIp = null } };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>A contact of another role is sent in its own role in a transfer.</summary>
+    [Fact]
+    public async Task TransferAsync_RoleContacts_AreSentInTheirOwnRoles()
+    {
+        var harness = new GoDaddyHarness();
+        var technical = FakeContacts.Host("Tess", "Tech", "tess@example.test");
+        var context = Transfer(harness) with { RoleContacts = new RegistrarRoleContacts(null, technical, null) };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var body = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal("Tess", (string?)body?["contactTech"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)body?["contactAdmin"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)body?["contactBilling"]?["nameFirst"]);
+    }
+
+    /// <summary>A transfer that needs attributes of the registry is refused, and nothing is sent.</summary>
+    [Fact]
+    public async Task TransferAsync_ExtendedAttributes_AreRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Transfer(harness) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["companyNumber"] = "12345678" },
+        };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        Assert.Empty(harness.Server.Requests);
     }
 
     /// <summary>A renewal is posted once and does not guess the new expiry.</summary>

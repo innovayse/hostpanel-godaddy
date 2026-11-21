@@ -261,6 +261,82 @@ public sealed class GoDaddySettingsTests
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, rejectedResult.Reason);
     }
 
+    /// <summary>
+    /// A change of one role alone is sent with all four contacts, and the same four again are already applied. The
+    /// registrant of the domain is not the only contact that is compared.
+    /// </summary>
+    [Fact]
+    public async Task SetContactAsync_OneRoleDiffers_SendsAllFourAndTheRepeatIsAlreadyApplied()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+        var admin = FakeContacts.Host("Ada", "Admin", "ada@example.test");
+        var context = new RegistrarContactContext(harness.Connection(), harness.DomainOf(Name), FakeContacts.Host())
+        {
+            RoleContacts = new RegistrarRoleContacts(admin, null, null),
+        };
+
+        var first = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+        var second = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, second.Outcome);
+        var body = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal("Ada", (string?)body?["contactAdmin"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)body?["contactRegistrant"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)body?["contactTech"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)body?["contactBilling"]?["nameFirst"]);
+    }
+
+    /// <summary>A domain that shows no contact for a role is not taken to hold the wanted one, so it is sent.</summary>
+    [Fact]
+    public async Task SetContactAsync_DomainShowsNoBillingContact_IsSent()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name, domain => domain.Billing = null);
+        var context = new RegistrarContactContext(harness.Connection(), harness.DomainOf(Name), FakeContacts.Host());
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Single(harness.Server.Changes);
+    }
+
+    /// <summary>A role contact that is incomplete is refused before anything is sent.</summary>
+    [Fact]
+    public async Task SetContactAsync_IncompleteRoleContact_IsRefusedBeforeAnythingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+        var billing = FakeContacts.Host() with { Phone = " " };
+        var context = new RegistrarContactContext(harness.Connection(), harness.DomainOf(Name), FakeContacts.Host())
+        {
+            RoleContacts = new RegistrarRoleContacts(null, null, billing),
+        };
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>A change that carries attributes of the registry is refused, and nothing is sent.</summary>
+    [Fact]
+    public async Task SetContactAsync_ExtendedAttributes_AreRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+        var context = new RegistrarContactContext(harness.Connection(), harness.DomainOf(Name), FakeContacts.Host())
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["companyNumber"] = "12345678" },
+        };
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
     /// <summary>A name that cannot be a domain is not found, without asking GoDaddy.</summary>
     [Fact]
     public async Task ReadAndChange_NameThatCannotBeADomain_IsNotFoundWithoutAskingGoDaddy()

@@ -232,12 +232,17 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         var method = request.Method;
         if (segments.Length == 2 && method == HttpMethod.Get)
         {
-            return Json(HttpStatusCode.OK, new JsonArray());
+            return Domains(QueryValue(uri.Query, "limit"), QueryValue(uri.Query, "marker"));
         }
 
         if (segments.Length == 3 && method == HttpMethod.Get && segments[2] == "available")
         {
             return Availability(QueryValue(uri.Query, "domain"));
+        }
+
+        if (segments.Length == 3 && method == HttpMethod.Get && segments[2] == "suggest")
+        {
+            return Json(HttpStatusCode.OK, new JsonArray());
         }
 
         if (segments.Length == 3 && method == HttpMethod.Get && segments[2] == "agreements")
@@ -281,7 +286,7 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         switch (rest)
         {
             case "contacts" when method == HttpMethod.Patch:
-                domain.Registrant = ParseBody(request.Body)["contactRegistrant"]?.DeepClone();
+                StoreContacts(domain, ParseBody(request.Body));
                 return NoContent();
             case "renew" when method == HttpMethod.Post:
                 domain.Expires = domain.Expires.AddYears((int?)ParseBody(request.Body)["period"] ?? 1);
@@ -401,6 +406,9 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
             Privacy = (bool?)body["privacy"] ?? false,
             RenewAuto = (bool?)body["renewAuto"] ?? false,
             Registrant = body["contactRegistrant"]?.DeepClone(),
+            Admin = body["contactAdmin"]?.DeepClone(),
+            Technical = body["contactTech"]?.DeepClone(),
+            Billing = body["contactBilling"]?.DeepClone(),
         };
         AddDomain(name, domain);
         return Order();
@@ -421,9 +429,48 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
         {
             Status = "PENDING_TRANSFER_IN",
             Registrant = body["contactRegistrant"]?.DeepClone(),
+            Admin = body["contactAdmin"]?.DeepClone(),
+            Technical = body["contactTech"]?.DeepClone(),
+            Billing = body["contactBilling"]?.DeepClone(),
         };
         AddDomain(name, domain);
         return Order();
+    }
+
+    /// <summary>Stores the four contacts a change of the contacts carries.</summary>
+    /// <param name="domain">The domain.</param>
+    /// <param name="body">The request body.</param>
+    private static void StoreContacts(FakeDomain domain, JsonNode body)
+    {
+        domain.Registrant = body["contactRegistrant"]?.DeepClone();
+        domain.Admin = body["contactAdmin"]?.DeepClone();
+        domain.Technical = body["contactTech"]?.DeepClone();
+        domain.Billing = body["contactBilling"]?.DeepClone();
+    }
+
+    /// <summary>Answers the list of the domains of the account, in the order of their names.</summary>
+    /// <param name="limit">The most rows the page may hold, as the query wrote it.</param>
+    /// <param name="marker">The last domain of the page before, which is not listed again, or an empty text.</param>
+    /// <returns>The response.</returns>
+    private HttpResponseMessage Domains(string limit, string marker)
+    {
+        var rows = new JsonArray();
+        var names = _domains.Keys
+            .Where(name => marker.Length == 0 || string.CompareOrdinal(name, marker) > 0)
+            .Order(StringComparer.Ordinal)
+            .Take(int.Parse(limit, CultureInfo.InvariantCulture));
+        foreach (var name in names)
+        {
+            var domain = _domains[name];
+            rows.Add(new JsonObject
+            {
+                ["domain"] = name,
+                ["status"] = domain.Status,
+                ["expires"] = Iso(domain.Expires),
+            });
+        }
+
+        return Json(HttpStatusCode.OK, rows);
     }
 
     /// <summary>Answers a read of one domain.</summary>
@@ -450,6 +497,9 @@ internal sealed class FakeGoDaddyServer : HttpMessageHandler
             ["nameServers"] = servers,
             ["authCode"] = domain.AuthCode,
             ["contactRegistrant"] = domain.Registrant?.DeepClone(),
+            ["contactAdmin"] = domain.Admin?.DeepClone(),
+            ["contactTech"] = domain.Technical?.DeepClone(),
+            ["contactBilling"] = domain.Billing?.DeepClone(),
         };
         return Json(HttpStatusCode.OK, detail);
     }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Wire;
 
@@ -27,18 +26,17 @@ internal static class GoDaddyBodyMapper
             consent.AgreementKeys);
     }
 
-    /// <summary>Writes a registration. The host holds one contact, so every role gets it.</summary>
+    /// <summary>Writes a registration, with the contact of every role.</summary>
     /// <param name="purchase">The registration.</param>
     /// <returns>The wire body.</returns>
     public static GoDaddyPurchaseWire Purchase(GoDaddyPurchase purchase)
     {
-        var contact = GoDaddyContactMapper.ToWire(purchase.Contact);
         return new GoDaddyPurchaseWire(
             Consent(purchase.Consent),
-            contact,
-            contact,
-            contact,
-            contact,
+            GoDaddyContactMapper.ToWire(purchase.Contacts.Admin),
+            GoDaddyContactMapper.ToWire(purchase.Contacts.Billing),
+            GoDaddyContactMapper.ToWire(purchase.Contacts.Registrant),
+            GoDaddyContactMapper.ToWire(purchase.Contacts.Technical),
             purchase.Domain.Name,
             purchase.Nameservers.Count == 0 ? null : purchase.Nameservers,
             purchase.Years,
@@ -46,31 +44,33 @@ internal static class GoDaddyBodyMapper
             purchase.AutoRenew);
     }
 
-    /// <summary>Writes an incoming transfer. The host holds one contact, so every role gets it.</summary>
+    /// <summary>Writes an incoming transfer, with the contact of every role.</summary>
     /// <param name="transfer">The transfer.</param>
     /// <returns>The wire body.</returns>
     public static GoDaddyTransferWire Transfer(GoDaddyTransfer transfer)
     {
-        var contact = GoDaddyContactMapper.ToWire(transfer.Contact);
         return new GoDaddyTransferWire(
             transfer.AuthCode,
             Consent(transfer.Consent),
-            contact,
-            contact,
-            contact,
-            contact,
-            GoDaddyLimits.TransferYears,
+            GoDaddyContactMapper.ToWire(transfer.Contacts.Admin),
+            GoDaddyContactMapper.ToWire(transfer.Contacts.Billing),
+            GoDaddyContactMapper.ToWire(transfer.Contacts.Registrant),
+            GoDaddyContactMapper.ToWire(transfer.Contacts.Technical),
+            transfer.Years,
             transfer.Privacy,
             TransferRenewsAutomatically);
     }
 
-    /// <summary>Writes a change of the contacts of a domain, one contact in every role.</summary>
-    /// <param name="contact">The contact. Personal data.</param>
+    /// <summary>Writes a change of the contacts of a domain, with the contact of every role.</summary>
+    /// <param name="contacts">The four contacts. Personal data.</param>
     /// <returns>The wire body.</returns>
-    public static GoDaddyContactsWire Contacts(RegistrarContact contact)
+    public static GoDaddyContactsWire Contacts(GoDaddyRoleContacts contacts)
     {
-        var wire = GoDaddyContactMapper.ToWire(contact);
-        return new GoDaddyContactsWire(wire, wire, wire, wire);
+        return new GoDaddyContactsWire(
+            GoDaddyContactMapper.ToWire(contacts.Admin),
+            GoDaddyContactMapper.ToWire(contacts.Billing),
+            GoDaddyContactMapper.ToWire(contacts.Registrant),
+            GoDaddyContactMapper.ToWire(contacts.Technical));
     }
 
     /// <summary>Writes a change to the settings of a domain.</summary>

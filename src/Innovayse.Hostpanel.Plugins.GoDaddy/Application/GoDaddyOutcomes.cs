@@ -16,8 +16,8 @@ internal static class GoDaddyOutcomes
     /// </param>
     /// <returns>
     /// The reason. A missing domain is not a refusal and is answered before this is asked, so it maps to the generic
-    /// reason only as a last resort. A state that does not allow the operation, and a missing consent address, have no
-    /// reason of their own in the contract, so they are the generic reason too.
+    /// reason only as a last resort. A state that does not allow the operation, and a missing or unusable consent
+    /// address, have no reason of their own in the contract, so they are the generic reason too.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="failure"/> is not a defined value.</exception>
     public static RegistrarRefusalReason ReasonOf(GoDaddyFailure failure, RegistrarRefusalReason whenInvalid)
@@ -32,6 +32,7 @@ internal static class GoDaddyOutcomes
             GoDaddyFailure.NotFound => RegistrarRefusalReason.Other,
             GoDaddyFailure.StateConflict => RegistrarRefusalReason.Other,
             GoDaddyFailure.ConsentAddressMissing => RegistrarRefusalReason.Other,
+            GoDaddyFailure.ConsentAddressInvalid => RegistrarRefusalReason.Other,
             _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a GoDaddy failure."),
         };
     }

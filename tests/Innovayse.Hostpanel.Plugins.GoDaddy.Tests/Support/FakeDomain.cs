@@ -28,4 +28,13 @@ internal sealed class FakeDomain
 
     /// <summary>Gets or sets the registrant contact as GoDaddy writes it, or null when there is none.</summary>
     public JsonNode? Registrant { get; set; } = FakeContacts.Wire("Jane", "Doe", "jane.doe@example.test");
+
+    /// <summary>Gets or sets the administrative contact as GoDaddy writes it, or null when there is none.</summary>
+    public JsonNode? Admin { get; set; } = FakeContacts.Wire("Jane", "Doe", "jane.doe@example.test");
+
+    /// <summary>Gets or sets the technical contact as GoDaddy writes it, or null when there is none.</summary>
+    public JsonNode? Technical { get; set; } = FakeContacts.Wire("Jane", "Doe", "jane.doe@example.test");
+
+    /// <summary>Gets or sets the billing contact as GoDaddy writes it, or null when there is none.</summary>
+    public JsonNode? Billing { get; set; } = FakeContacts.Wire("Jane", "Doe", "jane.doe@example.test");
 }

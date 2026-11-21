@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
@@ -28,6 +29,14 @@ internal static class FakeContacts
             "Example State",
             "12345",
             "US");
+    }
+
+    /// <summary>Builds the four contacts of a domain from one contact of the host, the same in every role.</summary>
+    /// <param name="registrant">The contact, or null for <see cref="Host"/>.</param>
+    /// <returns>The four contacts.</returns>
+    public static GoDaddyRoleContacts Roles(RegistrarContact? registrant = null)
+    {
+        return GoDaddyRoleContacts.Of(registrant ?? Host(), RegistrarRoleContacts.None);
     }
 
     /// <summary>Builds a contact in the form GoDaddy writes it, the same one <see cref="Host"/> builds.</summary>

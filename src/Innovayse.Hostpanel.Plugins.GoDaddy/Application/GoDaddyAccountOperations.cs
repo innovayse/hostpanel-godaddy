@@ -50,7 +50,7 @@ internal sealed class GoDaddyAccountOperations
 
         try
         {
-            var reply = await _api.ListDomainsAsync(connection, ct);
+            var reply = await _api.ListDomainsAsync(connection, null, GoDaddyLimits.ConnectionProbeSize, ct);
             if (reply.Failure is null)
             {
                 return PanelConnectionTestResult.Connected(null, null);

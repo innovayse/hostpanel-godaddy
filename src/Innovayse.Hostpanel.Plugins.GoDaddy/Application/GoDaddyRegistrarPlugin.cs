@@ -25,8 +25,10 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 /// code, the contact and GoDaddy's own sentences never reach a result, a log line or an exception message.
 /// </para>
 /// <para>
-/// GoDaddy's Domains API has no e-mail forwarding, no DNS management switch and no WHOIS lookup, so the optional
-/// interfaces for those are not implemented and the manifest does not declare their capabilities.
+/// GoDaddy's Domains API has no e-mail forwarding, no DNS management switch and no WHOIS lookup, and the calls for
+/// child nameservers, DNSSEC and restore need the customer id of the account, which the connection does not carry, so
+/// the optional interfaces for those are not implemented and the manifest does not declare their capabilities. It
+/// implements <see cref="IRegistrarDomainListPlugin"/> and <see cref="IRegistrarSuggestionsPlugin"/>.
 /// </para>
 /// <para>
 /// It implements <see cref="IPluginStatus"/>, so the Integrations page shows the connection test run with the saved
@@ -34,7 +36,11 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Application;
 /// Domains API to.
 /// </para>
 /// </remarks>
-public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOperationsPlugin, IPluginStatus
+public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase,
+    IRegistrarOperationsPlugin,
+    IRegistrarDomainListPlugin,
+    IRegistrarSuggestionsPlugin,
+    IPluginStatus
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "godaddy";
@@ -50,6 +56,12 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
 
     /// <summary>The operation about the account.</summary>
     private readonly GoDaddyAccountOperations _account;
+
+    /// <summary>The list of the domains of the account.</summary>
+    private readonly GoDaddyDomainListOperations _domainList;
+
+    /// <summary>The domain names GoDaddy suggests.</summary>
+    private readonly GoDaddySuggestionsOperations _suggestions;
 
     /// <summary>Initializes the plugin; the host builds it from its configuration and its transport.</summary>
     /// <param name="configuration">Composed configuration carrying the plugin settings.</param>
@@ -83,6 +95,8 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
         _settings = new GoDaddySettingsOperations(api, loader);
         _dns = new GoDaddyDnsOperations(api, loader);
         _account = new GoDaddyAccountOperations(api, logger);
+        _domainList = new GoDaddyDomainListOperations(api);
+        _suggestions = new GoDaddySuggestionsOperations(api);
     }
 
     /// <inheritdoc/>
@@ -250,6 +264,22 @@ public sealed class GoDaddyRegistrarPlugin : RegistrarProviderBase, IRegistrarOp
         CancellationToken ct)
     {
         return Task.FromResult(ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<RegistrarDomainPage, RegistrarRefusalReason>> ListDomainsAsync(
+        RegistrarDomainListContext context,
+        CancellationToken ct)
+    {
+        return _domainList.ListDomainsAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<RegistrarSuggestion>, RegistrarRefusalReason>> GetSuggestionsAsync(
+        RegistrarSuggestionsContext context,
+        CancellationToken ct)
+    {
+        return _suggestions.GetSuggestionsAsync(context, ct);
     }
 
     /// <inheritdoc/>

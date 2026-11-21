@@ -126,10 +126,10 @@ internal interface IGoDaddyApi
         GoDaddyDomainChange change,
         CancellationToken ct);
 
-    /// <summary>Replaces the contacts of a domain with one contact in every role.</summary>
+    /// <summary>Replaces the contacts of a domain, the contact of every role.</summary>
     /// <param name="connection">The account.</param>
     /// <param name="domain">The domain.</param>
-    /// <param name="contact">The contact. Personal data: it goes into the request body only.</param>
+    /// <param name="contacts">The four contacts. Personal data: they go into the request body only.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the refusal.</returns>
     /// <exception cref="GoDaddyUnavailableException">
@@ -141,7 +141,7 @@ internal interface IGoDaddyApi
     Task<GoDaddyReply> ChangeContactsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
-        RegistrarContact contact,
+        GoDaddyRoleContacts contacts,
         CancellationToken ct);
 
     /// <summary>Reads every record of the zone that the plugin can represent.</summary>
@@ -237,15 +237,41 @@ internal interface IGoDaddyApi
         RegistrarDnsRecord like,
         CancellationToken ct);
 
-    /// <summary>Lists one domain of the account, which proves that the key pair is accepted.</summary>
+    /// <summary>Lists a page of the domains of the account.</summary>
     /// <param name="connection">The account.</param>
+    /// <param name="marker">The last domain of the page before, or null for the first page.</param>
+    /// <param name="limit">The most domains the page may hold.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted when GoDaddy answers, or the refusal.</returns>
+    /// <returns>The page, or the refusal.</returns>
     /// <exception cref="GoDaddyUnavailableException">
     /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
     /// </exception>
     /// <exception cref="GoDaddyUnexpectedReplyException">
     /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
     /// </exception>
-    Task<GoDaddyReply> ListDomainsAsync(GoDaddyConnection connection, CancellationToken ct);
+    Task<GoDaddyReply<GoDaddyDomainPage>> ListDomainsAsync(
+        GoDaddyConnection connection,
+        GoDaddyDomainName? marker,
+        int limit,
+        CancellationToken ct);
+
+    /// <summary>Asks for domain names that match a search term.</summary>
+    /// <param name="connection">The account.</param>
+    /// <param name="query">The word or name the user searched for.</param>
+    /// <param name="tlds">The top level domains to suggest, or an empty list for GoDaddy's own choice.</param>
+    /// <param name="limit">The most names to ask for.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The suggested names as GoDaddy wrote them, which are not checked yet, or the refusal.</returns>
+    /// <exception cref="GoDaddyUnavailableException">
+    /// GoDaddy limited the rate, failed, could not be reached or missed the deadline, so the result is not known.
+    /// </exception>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The answer is not what the API documents, or the refusal is not one the plugin can act on.
+    /// </exception>
+    Task<GoDaddyReply<IReadOnlyList<string>>> GetSuggestionsAsync(
+        GoDaddyConnection connection,
+        string query,
+        IReadOnlyList<string> tlds,
+        int limit,
+        CancellationToken ct);
 }

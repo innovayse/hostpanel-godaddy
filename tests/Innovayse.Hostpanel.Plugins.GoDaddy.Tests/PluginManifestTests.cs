@@ -65,18 +65,44 @@ public sealed class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>The manifest promises the operations and nothing else, and the class implements exactly that.</summary>
+    /// <summary>
+    /// The manifest promises the operations, the list of the domains and the suggestions, and nothing else, and the
+    /// class implements exactly that.
+    /// </summary>
     [Fact]
     public void Manifest_PromisesOnlyWhatThePluginImplements()
     {
         var manifest = Load();
         var plugin = typeof(GoDaddyRegistrarPlugin);
 
-        Assert.Equal(new[] { PluginCapabilities.RegistrarOperations }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[]
+            {
+                PluginCapabilities.RegistrarOperations,
+                PluginCapabilities.RegistrarDomainList,
+                PluginCapabilities.RegistrarSuggestions,
+            },
+            manifest.Capabilities.ToArray());
         Assert.True(typeof(IRegistrarOperationsPlugin).IsAssignableFrom(plugin));
+        Assert.True(typeof(IRegistrarDomainListPlugin).IsAssignableFrom(plugin));
+        Assert.True(typeof(IRegistrarSuggestionsPlugin).IsAssignableFrom(plugin));
         Assert.False(typeof(IRegistrarEmailForwardingPlugin).IsAssignableFrom(plugin));
         Assert.False(typeof(IRegistrarDnsManagementPlugin).IsAssignableFrom(plugin));
         Assert.False(typeof(IRegistrarWhoisPlugin).IsAssignableFrom(plugin));
+        Assert.False(typeof(IRegistrarChildNameserversPlugin).IsAssignableFrom(plugin));
+        Assert.False(typeof(IRegistrarDnssecPlugin).IsAssignableFrom(plugin));
+        Assert.False(typeof(IRegistrarRestorePlugin).IsAssignableFrom(plugin));
+        Assert.False(typeof(IRegistrarBalancePlugin).IsAssignableFrom(plugin));
+    }
+
+    /// <summary>
+    /// The plugin uses members that arrived with the SDK 3.11.0 contract (the agreement, the role contacts, the list
+    /// and the suggestions), so it asks for a host that carries them.
+    /// </summary>
+    [Fact]
+    public void Manifest_AsksForAHostThatKnowsTheNewMembers()
+    {
+        Assert.Equal("0.8.0", Load().MinHostVersion);
     }
 
     /// <summary>The entry point names the plugin class.</summary>

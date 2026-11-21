@@ -47,4 +47,7 @@ internal static class GoDaddyOperations
 
     /// <summary>Lists the domains of the account.</summary>
     public const string ListDomains = "ListDomains";
+
+    /// <summary>Asks for domain names that match a search term.</summary>
+    public const string GetSuggestions = "GetSuggestions";
 }

@@ -6,16 +6,17 @@ internal static class GoDaddyLimits
     /// <summary>The shortest name, label, credential, error code or field path the plugin accepts.</summary>
     public const int MinLength = 1;
 
-    /// <summary>The fewest years a registration or a renewal may cover.</summary>
+    /// <summary>The fewest years a registration, a transfer or a renewal may cover.</summary>
     public const int MinYears = 1;
 
-    /// <summary>The most years a registration or a renewal may cover; GoDaddy sells ten at most.</summary>
+    /// <summary>The most years a registration, a transfer or a renewal may cover; GoDaddy takes ten at most.</summary>
     public const int MaxYears = 10;
 
-    /// <summary>
-    /// The years an incoming transfer renews the domain for; the transfer contract carries no period.
-    /// </summary>
-    public const int TransferYears = 1;
+    /// <summary>The domains one page of the list of the account holds; GoDaddy allows 1000 at most.</summary>
+    public const int DomainPageSize = 100;
+
+    /// <summary>The domains the connection test asks for, which is enough to prove the key pair works.</summary>
+    public const int ConnectionProbeSize = 1;
 
     /// <summary>The most nameservers a domain may have.</summary>
     public const int MaxNameservers = 13;

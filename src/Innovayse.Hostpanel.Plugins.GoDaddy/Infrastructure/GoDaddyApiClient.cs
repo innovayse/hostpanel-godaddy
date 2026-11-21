@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
@@ -147,14 +148,14 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     public Task<GoDaddyReply> ChangeContactsAsync(
         GoDaddyConnection connection,
         GoDaddyDomainName domain,
-        RegistrarContact contact,
+        GoDaddyRoleContacts contacts,
         CancellationToken ct)
     {
         var call = new GoDaddyCall(
             GoDaddyOperations.ChangeContacts,
             HttpMethod.Patch,
             GoDaddyPaths.Contacts(domain.Name),
-            GoDaddyJson.Write(GoDaddyBodyMapper.Contacts(contact)));
+            GoDaddyJson.Write(GoDaddyBodyMapper.Contacts(contacts)));
         return ChangeAsync(connection, call, ct);
     }
 
@@ -229,11 +230,44 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
     }
 
     /// <inheritdoc/>
-    public Task<GoDaddyReply> ListDomainsAsync(GoDaddyConnection connection, CancellationToken ct)
+    public Task<GoDaddyReply<GoDaddyDomainPage>> ListDomainsAsync(
+        GoDaddyConnection connection,
+        GoDaddyDomainName? marker,
+        int limit,
+        CancellationToken ct)
     {
-        var path = GoDaddyPaths.WithQuery(GoDaddyPaths.Domains, (GoDaddyQueryKeys.Limit, GoDaddyQueryKeys.LimitOne));
+        var query = new List<(string Key, string Value)>
+        {
+            (GoDaddyQueryKeys.Limit, limit.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (marker is not null)
+        {
+            query.Add((GoDaddyQueryKeys.Marker, marker.Name));
+        }
+
+        var path = GoDaddyPaths.WithQuery(GoDaddyPaths.Domains, [.. query]);
         var call = new GoDaddyCall(GoDaddyOperations.ListDomains, HttpMethod.Get, path);
-        return ChangeAsync(connection, call, ct);
+        return QueryAsync(connection, call, body => ReadDomainPage(call.Operation, body), ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<GoDaddyReply<IReadOnlyList<string>>> GetSuggestionsAsync(
+        GoDaddyConnection connection,
+        string query,
+        IReadOnlyList<string> tlds,
+        int limit,
+        CancellationToken ct)
+    {
+        var pairs = new List<(string Key, string Value)> { (GoDaddyQueryKeys.Query, query) };
+        if (tlds.Count > 0)
+        {
+            pairs.Add((GoDaddyQueryKeys.Tlds, string.Join(',', tlds)));
+        }
+
+        pairs.Add((GoDaddyQueryKeys.Limit, limit.ToString(CultureInfo.InvariantCulture)));
+        var path = GoDaddyPaths.WithQuery(GoDaddyPaths.Suggest, [.. pairs]);
+        var call = new GoDaddyCall(GoDaddyOperations.GetSuggestions, HttpMethod.Get, path);
+        return QueryAsync(connection, call, body => ReadSuggestions(call.Operation, body), ct);
     }
 
     /// <summary>Reads the answer to an availability check.</summary>
@@ -260,6 +294,36 @@ internal sealed class GoDaddyApiClient : IGoDaddyApi
             .Select(agreement => agreement.AgreementKey)
             .OfType<string>()
             .Where(key => !string.IsNullOrWhiteSpace(key))
+            .ToList();
+    }
+
+    /// <summary>Reads a page of the list of the domains of the account.</summary>
+    /// <param name="operation">The name of the operation.</param>
+    /// <param name="body">The body of the answer.</param>
+    /// <returns>The rows of the page.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is not a JSON list of domains, one of its elements is the JSON null, or a row has no usable name.
+    /// </exception>
+    private static GoDaddyDomainPage ReadDomainPage(string operation, string body)
+    {
+        return new GoDaddyDomainPage(
+            GoDaddyJson.ReadList<GoDaddyDomainSummaryWire>(operation, body)
+                .Select(row => GoDaddyDomainReader.ReadSummary(operation, row))
+                .ToList());
+    }
+
+    /// <summary>Reads the names of a suggestion list.</summary>
+    /// <param name="operation">The name of the operation.</param>
+    /// <param name="body">The body of the answer.</param>
+    /// <returns>The names that are present; they are not checked here.</returns>
+    /// <exception cref="GoDaddyUnexpectedReplyException">
+    /// The body is not a JSON list of suggestions, or one of its elements is the JSON null.
+    /// </exception>
+    private static IReadOnlyList<string> ReadSuggestions(string operation, string body)
+    {
+        return GoDaddyJson.ReadList<GoDaddySuggestionWire>(operation, body)
+            .Select(suggestion => suggestion.Domain)
+            .OfType<string>()
             .ToList();
     }
 

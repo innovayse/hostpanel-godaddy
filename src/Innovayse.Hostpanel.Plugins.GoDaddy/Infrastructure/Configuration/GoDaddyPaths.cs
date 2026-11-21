@@ -18,6 +18,9 @@ internal static class GoDaddyPaths
     /// <summary>The path that lists the domains of the account.</summary>
     public const string Domains = "/v1/domains";
 
+    /// <summary>The path that suggests domain names for a search term.</summary>
+    public const string Suggest = "/v1/domains/suggest";
+
     /// <summary>The path every domain of the account sits under, with its trailing slash.</summary>
     private const string DomainRoot = "/v1/domains/";
 

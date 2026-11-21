@@ -201,18 +201,24 @@ internal sealed class GoDaddySettingsOperations
             : ValueResult<RegistrarContact, RegistrarRefusalReason>.NotFound();
     }
 
-    /// <summary>Replaces the contacts of a domain with one contact in every role, as at registration.</summary>
-    /// <param name="context">The account, the domain and the contact.</param>
+    /// <summary>Replaces the contacts of a domain, the contact of every role as at registration.</summary>
+    /// <param name="context">The account, the domain, the registrant and the contacts of the other roles.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Succeeded</c>, <c>AlreadyApplied</c> when the registrant already is this contact, <c>NotFound</c> or a
-    /// refusal of GoDaddy.
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> when all four contacts already are these, <c>NotFound</c> or a
+    /// refusal of GoDaddy; <c>TldNotSupported</c> when the host sent attributes the plugin cannot send.
     /// </returns>
     public async Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
         RegistrarContactContext context,
         CancellationToken ct)
     {
-        if (!GoDaddyContacts.IsComplete(context.Contact))
+        if (GoDaddyExtendedAttributes.CannotBeSent(context.ExtendedAttributes))
+        {
+            return OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        var contacts = GoDaddyRoleContacts.Of(context.Contact, context.RoleContacts);
+        if (!contacts.IsComplete())
         {
             return OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -223,13 +229,12 @@ internal sealed class GoDaddySettingsOperations
             return GoDaddyOutcomes.ActionFailure(failure, RegistrarRefusalReason.ContactInvalid);
         }
 
-        var wanted = GoDaddyContacts.Normalize(context.Contact);
-        if (loaded.Value.Registrant is { } held && GoDaddyContacts.Normalize(held) == wanted)
+        if (contacts.IsHeldBy(loaded.Value))
         {
             return OperationResult<RegistrarRefusalReason>.AlreadyDone();
         }
 
-        var reply = await _api.ChangeContactsAsync(loaded.Connection, loaded.Name, wanted, ct);
+        var reply = await _api.ChangeContactsAsync(loaded.Connection, loaded.Name, contacts.Normalized(), ct);
         return Answer(reply, RegistrarRefusalReason.ContactInvalid);
     }
 

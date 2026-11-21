@@ -21,7 +21,7 @@ public sealed class GoDaddyApiClientChangeTests
     {
         var rig = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":5}");
         var servers = new[] { "ns1.example.net", "ns2.example.net" };
-        var purchase = new GoDaddyPurchase(rig.Domain, 2, true, true, servers, FakeContacts.Host(), Consent);
+        var purchase = new GoDaddyPurchase(rig.Domain, 2, true, true, servers, FakeContacts.Roles(), Consent);
 
         var reply = await rig.Client.PurchaseAsync(rig.Connection, purchase, CancellationToken.None);
 
@@ -54,7 +54,7 @@ public sealed class GoDaddyApiClientChangeTests
     public async Task PurchaseAsync_NoNameservers_LeavesTheMemberOut()
     {
         var rig = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":5}");
-        var purchase = new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Host(), Consent);
+        var purchase = new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Roles(), Consent);
 
         await rig.Client.PurchaseAsync(rig.Connection, purchase, CancellationToken.None);
 
@@ -68,7 +68,7 @@ public sealed class GoDaddyApiClientChangeTests
     public async Task PurchaseAsync_SuccessWithoutAnOrder_ThrowsBecauseNothingIsConfirmed()
     {
         var rig = ClientRig.Answering(HttpStatusCode.OK, "{}");
-        var purchase = new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Host(), Consent);
+        var purchase = new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Roles(), Consent);
 
         var thrown = await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
             () => rig.Client.PurchaseAsync(rig.Connection, purchase, CancellationToken.None));
@@ -77,7 +77,7 @@ public sealed class GoDaddyApiClientChangeTests
     }
 
     /// <summary>
-    /// A renewal is posted with its period, and a transfer with the code, the privacy wish and a period of one year.
+    /// A renewal is posted with its period, and a transfer with the code, the privacy wish and the period it was given.
     /// </summary>
     [Fact]
     public async Task RenewAsync_AndTransferInAsync_SendTheirBodies()
@@ -85,7 +85,7 @@ public sealed class GoDaddyApiClientChangeTests
         var renew = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":6}");
         await renew.Client.RenewAsync(renew.Connection, renew.Domain, 3, CancellationToken.None);
         var transfer = ClientRig.Answering(HttpStatusCode.OK, "{\"orderId\":7}");
-        var moved = new GoDaddyTransfer(transfer.Domain, "AUTH-9", true, FakeContacts.Host(), Consent);
+        var moved = new GoDaddyTransfer(transfer.Domain, "AUTH-9", 3, true, FakeContacts.Roles(), Consent);
         await transfer.Client.TransferInAsync(transfer.Connection, moved, CancellationToken.None);
 
         Assert.Equal("/v1/domains/example.com/renew", renew.OnlyRequest().PathAndQuery);
@@ -93,7 +93,7 @@ public sealed class GoDaddyApiClientChangeTests
         Assert.Equal("/v1/domains/example.com/transfer", transfer.OnlyRequest().PathAndQuery);
         var body = JsonNode.Parse(transfer.OnlyRequest().Body);
         Assert.Equal("AUTH-9", (string?)body?["authCode"]);
-        Assert.Equal(1, (int?)body?["period"]);
+        Assert.Equal(3, (int?)body?["period"]);
         Assert.True((bool?)body?["privacy"]);
         Assert.False((bool?)body?["renewAuto"]);
     }
@@ -143,7 +143,7 @@ public sealed class GoDaddyApiClientChangeTests
     {
         var rig = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
 
-        await rig.Client.ChangeContactsAsync(rig.Connection, rig.Domain, FakeContacts.Host(), CancellationToken.None);
+        await rig.Client.ChangeContactsAsync(rig.Connection, rig.Domain, FakeContacts.Roles(), CancellationToken.None);
 
         var request = rig.OnlyRequest();
         Assert.Equal(HttpMethod.Patch, request.Method);
@@ -162,7 +162,7 @@ public sealed class GoDaddyApiClientChangeTests
     {
         var rig = ClientRig.Answering(HttpStatusCode.NoContent, string.Empty);
 
-        await rig.Client.ChangeContactsAsync(rig.Connection, rig.Domain, FakeContacts.Host(), CancellationToken.None);
+        await rig.Client.ChangeContactsAsync(rig.Connection, rig.Domain, FakeContacts.Roles(), CancellationToken.None);
 
         var body = JsonNode.Parse(rig.OnlyRequest().Body)?.AsObject();
         Assert.NotNull(body);
