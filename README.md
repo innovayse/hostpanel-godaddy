@@ -8,7 +8,7 @@ the GoDaddy Domains API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `godaddy`, type `Registrar`, capability `registrarOperations`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -154,15 +154,16 @@ Premium domains are not sold: the plugin sends no price consent, so GoDaddy refu
 
 ## Credentials and environments
 
-The settings are the ones the host maps to the connection:
+The host builds the `RegistrarConnection` from the saved settings by the `connectionRole` each setting declares in
+`plugin.json` (SDK 3.11.0), whatever the setting is called:
 
-- `api_username` sets the connection member `AccountName`: The key of the GoDaddy API key pair. Stored encrypted.
-- `api_key` sets the connection member `ApiKey`: The secret of the same pair. Stored encrypted.
-- `client_ip` sets the connection member `ClientIp`: The address recorded with the agreements as the address of the
+- `api_username` (role `accountName`) sets the connection member `AccountName`: The key of the GoDaddy API key pair. Stored encrypted.
+- `api_key` (role `apiKey`) sets the connection member `ApiKey`: The secret of the same pair. Stored encrypted.
+- `client_ip` (role `clientIp`) sets the connection member `ClientIp`: The address recorded with the agreements as the address of the
   person who accepted them. A registration and a transfer are refused as `Other` without it, and nothing is sent: the
   contract has no reason for a configuration fault, so the status on the Integrations page names it with a sentence of
   its own. The connection test does not need it.
-- `test_mode` sets the connection member `TestMode`: Use the OTE test environment.
+- `test_mode` (role `testMode`) sets the connection member `TestMode`: Use the OTE test environment.
 
 ### Access to the Domains API for small accounts
 
