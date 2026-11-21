@@ -168,7 +168,7 @@ public sealed class GoDaddyDomainListTests
         await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(() => List(harness));
     }
 
-    /// <summary>A row whose name is an internationalized one in punycode is a domain name and is listed as it is.</summary>
+    /// <summary>An internationalized name in punycode is a domain name and is listed as it is.</summary>
     [Fact]
     public async Task ListDomainsAsync_PunycodeRow_IsListedAsItIs()
     {
