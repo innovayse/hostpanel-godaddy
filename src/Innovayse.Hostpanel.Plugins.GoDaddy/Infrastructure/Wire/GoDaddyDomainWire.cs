@@ -11,6 +11,9 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Infrastructure.Wire;
 /// <param name="NameServers">The nameservers.</param>
 /// <param name="AuthCode">The authorization code. Secret.</param>
 /// <param name="ContactRegistrant">The registrant contact. Personal data.</param>
+/// <param name="ContactAdmin">The administrative contact. Personal data.</param>
+/// <param name="ContactBilling">The billing contact. Personal data.</param>
+/// <param name="ContactTech">The technical contact. Personal data.</param>
 internal sealed record GoDaddyDomainWire(
     string? Status,
     string? Expires,
@@ -19,7 +22,10 @@ internal sealed record GoDaddyDomainWire(
     bool? Locked,
     IReadOnlyList<string>? NameServers,
     string? AuthCode,
-    GoDaddyContactWire? ContactRegistrant)
+    GoDaddyContactWire? ContactRegistrant,
+    GoDaddyContactWire? ContactAdmin,
+    GoDaddyContactWire? ContactBilling,
+    GoDaddyContactWire? ContactTech)
 {
     /// <summary>Prints the record without its secret and personal members.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>

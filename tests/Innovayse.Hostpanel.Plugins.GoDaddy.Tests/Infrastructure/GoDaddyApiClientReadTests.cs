@@ -198,17 +198,86 @@ public sealed class GoDaddyApiClientReadTests
             () => rig.Client.GetRecordsAsync(rig.Connection, rig.Domain, CancellationToken.None));
     }
 
-    /// <summary>The list of domains asks for one domain, which is enough to prove the key pair works.</summary>
+    /// <summary>The list asks for the number of domains it is given, which for the connection test is one.</summary>
     [Fact]
-    public async Task ListDomainsAsync_Call_AsksForOneDomain()
+    public async Task ListDomainsAsync_FirstPage_AsksForTheLimitWithNoMarker()
     {
         var rig = ClientRig.Answering(HttpStatusCode.OK, "[]");
 
-        var reply = await rig.Client.ListDomainsAsync(rig.Connection, CancellationToken.None);
+        var reply = await rig.Client.ListDomainsAsync(rig.Connection, null, 1, CancellationToken.None);
 
         var request = rig.OnlyRequest();
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("/v1/domains?limit=1", request.PathAndQuery);
         Assert.Null(reply.Failure);
+        Assert.Empty(reply.Value.Rows);
+    }
+
+    /// <summary>A later page names the last domain of the page before as the marker, and each row is read.</summary>
+    [Fact]
+    public async Task ListDomainsAsync_Marker_IsSentAndTheRowsAreRead()
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.OK,
+            "[{\"domain\":\"Alpha.com\",\"status\":\"ACTIVE\",\"expires\":\"2027-03-04T05:06:07.000Z\"},"
+            + "{\"domain\":\"beta.com\",\"status\":\"CANCELLED\"}]");
+
+        var reply = await rig.Client.ListDomainsAsync(rig.Connection, rig.Domain, 100, CancellationToken.None);
+
+        Assert.Equal("/v1/domains?limit=100&marker=example.com", rig.OnlyRequest().PathAndQuery);
+        var alpha = reply.Value.Rows[0];
+        var beta = reply.Value.Rows[1];
+        Assert.Equal("alpha.com", alpha.Name.Name);
+        Assert.Equal(GoDaddyDomainStatus.Active, alpha.Status);
+        Assert.Equal(new DateTimeOffset(2027, 3, 4, 5, 6, 7, TimeSpan.Zero), alpha.ExpiresAt);
+        Assert.Equal("beta.com", beta.Name.Name);
+        Assert.Equal(GoDaddyDomainStatus.Failed, beta.Status);
+        Assert.Null(beta.ExpiresAt);
+    }
+
+    /// <summary>A list that holds a JSON null, or a row with no usable name, is not the documented shape.</summary>
+    /// <param name="body">The body of the answer.</param>
+    [Theory]
+    [InlineData("[{\"domain\":\"alpha.com\"},null]")]
+    [InlineData("[{\"status\":\"ACTIVE\"}]")]
+    [InlineData("[{\"domain\":\"not a domain\"}]")]
+    public async Task ListDomainsAsync_BrokenRows_Throw(string body)
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.OK, body);
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.ListDomainsAsync(rig.Connection, null, 100, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// The suggestions are asked for with the documented query, the top level domains joined in one member, and the
+    /// names that are present are read.
+    /// </summary>
+    [Fact]
+    public async Task GetSuggestionsAsync_Query_IsBuiltAndTheNamesAreRead()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.OK, "[{\"domain\":\"example.com\"},{}]");
+
+        var reply = await rig.Client.GetSuggestionsAsync(
+            rig.Connection,
+            "my shop",
+            ["com", "net"],
+            7,
+            CancellationToken.None);
+
+        var request = rig.OnlyRequest();
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("/v1/domains/suggest?query=my%20shop&tlds=com%2Cnet&limit=7", request.PathAndQuery);
+        Assert.Equal(new[] { "example.com" }, reply.Value);
+    }
+
+    /// <summary>A suggestion list that holds a JSON null is not the documented shape, so the read throws.</summary>
+    [Fact]
+    public async Task GetSuggestionsAsync_NullElement_Throws()
+    {
+        var rig = ClientRig.Answering(HttpStatusCode.OK, "[{\"domain\":\"example.com\"},null]");
+
+        await Assert.ThrowsAsync<GoDaddyUnexpectedReplyException>(
+            () => rig.Client.GetSuggestionsAsync(rig.Connection, "example", [], 5, CancellationToken.None));
     }
 }

@@ -15,6 +15,9 @@ public sealed class GoDaddyRegistrationTests
     /// <summary>The domain the tests register.</summary>
     private const string Name = "example.com";
 
+    /// <summary>The address of the buyer the host sends with the agreement. A documentation address.</summary>
+    private const string BuyerAddress = "198.51.100.7";
+
     /// <summary>Builds a registration.</summary>
     /// <param name="harness">The harness that holds the account.</param>
     /// <param name="years">The period.</param>
@@ -244,7 +247,8 @@ public sealed class GoDaddyRegistrationTests
     }
 
     /// <summary>
-    /// An account without a usable consent address cannot register, and nothing is sent. The reason is the generic one,
+    /// An account without a usable consent address cannot register while the host sends no agreement, and nothing is
+    /// sent. This is the fallback that goes when every host sends the agreement. The reason is the generic one,
     /// because access is reserved for credentials and the contract has no reason for a missing setting.
     /// </summary>
     /// <param name="address">The saved address, or null.</param>
@@ -276,6 +280,118 @@ public sealed class GoDaddyRegistrationTests
         var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.AccessDenied, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// The address and the time of the buyer's acceptance are the consent, and the address the operator saved is not
+    /// used while the host sends them. The address of the buyer is in no log line.
+    /// </summary>
+    [Fact]
+    public async Task RegisterAsync_AgreementOfTheBuyer_IsTheConsentInPlaceOfTheSavedAddress()
+    {
+        var harness = new GoDaddyHarness();
+        var acceptedAt = new DateTimeOffset(2026, 11, 12, 9, 30, 15, TimeSpan.Zero);
+        var agreement = new RegistrarAgreement(BuyerAddress, acceptedAt);
+
+        var result = await harness.Plugin.RegisterAsync(
+            Register(harness) with { Agreement = agreement },
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var purchase = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal(BuyerAddress, (string?)purchase?["consent"]?["agreedBy"]);
+        Assert.Equal("2026-11-12T09:30:15Z", (string?)purchase?["consent"]?["agreedAt"]);
+        Assert.All(
+            harness.Logger.Entries,
+            entry => Assert.DoesNotContain(BuyerAddress, entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>An account that saved no address can sell when the host sends the address of the buyer.</summary>
+    [Fact]
+    public async Task RegisterAsync_AgreementOfTheBuyerAndNoSavedAddress_Registers()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Register(harness) with
+        {
+            Connection = harness.Connection() with { ClientIp = null },
+            Agreement = new RegistrarAgreement(BuyerAddress, GoDaddyHarness.Now),
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+    }
+
+    /// <summary>
+    /// An address of the buyer that is not a full IP address is refused and nothing is sent, and the saved address is
+    /// never put in its place.
+    /// </summary>
+    /// <param name="address">The address the host sent.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("198.51.100")]
+    [InlineData("not an address")]
+    public async Task RegisterAsync_AgreementWithAnUnusableAddress_IsRefusedAndNothingIsSent(string address)
+    {
+        var harness = new GoDaddyHarness();
+        var context = Register(harness) with { Agreement = new RegistrarAgreement(address, GoDaddyHarness.Now) };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>A contact of another role is sent in its own role, and the other roles keep the registrant.</summary>
+    [Fact]
+    public async Task RegisterAsync_RoleContacts_AreSentInTheirOwnRoles()
+    {
+        var harness = new GoDaddyHarness();
+        var admin = FakeContacts.Host("Ada", "Admin", "ada@example.test");
+        var billing = FakeContacts.Host("Bill", "Biller", "bill@example.test");
+        var context = Register(harness) with { RoleContacts = new RegistrarRoleContacts(admin, null, billing) };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var purchase = JsonNode.Parse(Assert.Single(harness.Server.Changes).Body);
+        Assert.Equal("Ada", (string?)purchase?["contactAdmin"]?["nameFirst"]);
+        Assert.Equal("Bill", (string?)purchase?["contactBilling"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)purchase?["contactRegistrant"]?["nameFirst"]);
+        Assert.Equal("Jane", (string?)purchase?["contactTech"]?["nameFirst"]);
+    }
+
+    /// <summary>A contact of another role that is incomplete is refused before anything is sent.</summary>
+    [Fact]
+    public async Task RegisterAsync_IncompleteRoleContact_IsRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var technical = FakeContacts.Host() with { Phone = " " };
+        var context = Register(harness) with { RoleContacts = new RegistrarRoleContacts(null, technical, null) };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// A registration that needs attributes of the registry is refused, not bought without them, and nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task RegisterAsync_ExtendedAttributes_AreRefusedAndNothingIsSent()
+    {
+        var harness = new GoDaddyHarness();
+        var context = Register(harness) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["companyNumber"] = "12345678" },
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
         Assert.Empty(harness.Server.Requests);
     }
 

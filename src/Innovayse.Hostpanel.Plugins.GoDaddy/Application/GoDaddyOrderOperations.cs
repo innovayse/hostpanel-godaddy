@@ -20,13 +20,13 @@ internal sealed class GoDaddyOrderOperations
     /// <summary>Reads what the account holds before an operation changes it.</summary>
     private readonly GoDaddyDomainLoader _loader;
 
-    /// <summary>The clock that stamps the consent.</summary>
+    /// <summary>The clock that stamps the consent while the host sends no agreement of the buyer.</summary>
     private readonly TimeProvider _time;
 
     /// <summary>Initializes a new instance of the <see cref="GoDaddyOrderOperations"/> class.</summary>
     /// <param name="api">The calls to GoDaddy.</param>
     /// <param name="loader">Reads what the account holds before an operation changes it.</param>
-    /// <param name="time">The clock that stamps the consent.</param>
+    /// <param name="time">The clock that stamps the consent while the host sends no agreement of the buyer.</param>
     public GoDaddyOrderOperations(IGoDaddyApi api, GoDaddyDomainLoader loader, TimeProvider time)
     {
         _api = api;
@@ -75,9 +75,15 @@ internal sealed class GoDaddyOrderOperations
             return GoDaddyOutcomes.Denied<RegistrarOrder>();
         }
 
-        if (connection.ConsentAddress is not { } agreedBy)
+        if (GoDaddyExtendedAttributes.CannotBeSent(context.ExtendedAttributes))
         {
-            return WithoutConsentAddress();
+            return Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        var witness = WitnessOf(connection, context.Agreement);
+        if (witness.Failure is { } witnessFailure)
+        {
+            return GoDaddyOutcomes.Refused<RegistrarOrder>(witnessFailure, RegistrarRefusalReason.Other);
         }
 
         if (GoDaddyDomainName.TryParse(context.DomainName) is not { } domain)
@@ -90,7 +96,8 @@ internal sealed class GoDaddyOrderOperations
             return Refused(RegistrarRefusalReason.Other);
         }
 
-        if (!GoDaddyContacts.IsComplete(context.Contact))
+        var contacts = GoDaddyRoleContacts.Of(context.Contact, context.RoleContacts);
+        if (!contacts.IsComplete())
         {
             return Refused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -111,15 +118,14 @@ internal sealed class GoDaddyOrderOperations
             return GoDaddyOutcomes.Refused<RegistrarOrder>(agreementFailure, RegistrarRefusalReason.Other);
         }
 
-        var consent = new GoDaddyConsent(_time.GetUtcNow(), agreedBy, agreements.Value);
         var purchase = new GoDaddyPurchase(
             domain,
             context.Years,
             context.WhoisPrivacy,
             context.AutoRenew,
             nameservers,
-            context.Contact,
-            consent);
+            contacts,
+            witness.Value.Keyed(agreements.Value));
         var reply = await _api.PurchaseAsync(connection, purchase, ct);
         return reply.Failure switch
         {
@@ -142,9 +148,15 @@ internal sealed class GoDaddyOrderOperations
             return GoDaddyOutcomes.Denied<RegistrarOrder>();
         }
 
-        if (connection.ConsentAddress is not { } agreedBy)
+        if (GoDaddyExtendedAttributes.CannotBeSent(context.ExtendedAttributes))
         {
-            return WithoutConsentAddress();
+            return Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        var witness = WitnessOf(connection, context.Agreement);
+        if (witness.Failure is { } witnessFailure)
+        {
+            return GoDaddyOutcomes.Refused<RegistrarOrder>(witnessFailure, RegistrarRefusalReason.Other);
         }
 
         if (GoDaddyDomainName.TryParse(context.DomainName) is not { } domain)
@@ -152,12 +164,18 @@ internal sealed class GoDaddyOrderOperations
             return Refused(RegistrarRefusalReason.DomainUnavailable);
         }
 
+        if (context.Years is < GoDaddyLimits.MinYears or > GoDaddyLimits.MaxYears)
+        {
+            return Refused(RegistrarRefusalReason.Other);
+        }
+
         if (string.IsNullOrWhiteSpace(context.EppCode))
         {
             return Refused(RegistrarRefusalReason.EppCodeInvalid);
         }
 
-        if (!GoDaddyContacts.IsComplete(context.Contact))
+        var contacts = GoDaddyRoleContacts.Of(context.Contact, context.RoleContacts);
+        if (!contacts.IsComplete())
         {
             return Refused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -173,13 +191,13 @@ internal sealed class GoDaddyOrderOperations
             return GoDaddyOutcomes.Refused<RegistrarOrder>(agreementFailure, RegistrarRefusalReason.Other);
         }
 
-        var consent = new GoDaddyConsent(_time.GetUtcNow(), agreedBy, agreements.Value);
         var transfer = new GoDaddyTransfer(
             domain,
             context.EppCode.Trim(),
+            context.Years,
             context.WhoisPrivacy,
-            context.Contact,
-            consent);
+            contacts,
+            witness.Value.Keyed(agreements.Value));
         var reply = await _api.TransferInAsync(connection, transfer, ct);
         return reply.Failure switch
         {
@@ -293,15 +311,28 @@ internal sealed class GoDaddyOrderOperations
     }
 
     /// <summary>
-    /// Builds the refusal of a purchase for an account that saved no usable consent address. The contract has no reason
-    /// for a setting that is missing, and access is reserved for credentials, so it is the generic reason.
+    /// Decides who accepted the agreements and when. The host sends the address of the buyer and the moment of the
+    /// acceptance, and they are the record. While a host sends none, the address the operator saved is the fallback,
+    /// stamped with the clock of the plugin; that fallback goes when every host sends the agreement.
     /// </summary>
-    /// <returns>The refusal.</returns>
-    private static ValueResult<RegistrarOrder, RegistrarRefusalReason> WithoutConsentAddress()
+    /// <param name="connection">The account, which holds the saved address.</param>
+    /// <param name="agreement">The acceptance the host sent, or null when it sent none.</param>
+    /// <returns>
+    /// The witness, or a failure: an address of the buyer that is not a full IP address is never replaced by the saved
+    /// one, and an account with neither is refused. Nothing is sent in either case.
+    /// </returns>
+    private GoDaddyReply<GoDaddyConsentWitness> WitnessOf(GoDaddyConnection connection, RegistrarAgreement? agreement)
     {
-        return GoDaddyOutcomes.Refused<RegistrarOrder>(
-            GoDaddyFailure.ConsentAddressMissing,
-            RegistrarRefusalReason.Other);
+        if (agreement is not null)
+        {
+            return GoDaddyConsentAddress.TryParse(agreement.IpAddress) is { } buyer
+                ? GoDaddyReply<GoDaddyConsentWitness>.Answered(new GoDaddyConsentWitness(agreement.AcceptedAt, buyer))
+                : GoDaddyReply<GoDaddyConsentWitness>.Refused(GoDaddyFailure.ConsentAddressInvalid);
+        }
+
+        return connection.ConsentAddress is { } saved
+            ? GoDaddyReply<GoDaddyConsentWitness>.Answered(new GoDaddyConsentWitness(_time.GetUtcNow(), saved))
+            : GoDaddyReply<GoDaddyConsentWitness>.Refused(GoDaddyFailure.ConsentAddressMissing);
     }
 
     /// <summary>Builds a refusal.</summary>

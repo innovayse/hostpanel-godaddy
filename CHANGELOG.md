@@ -4,6 +4,22 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- The list of the domains the account holds (`IRegistrarDomainListPlugin`, capability `registrarDomainList`), read with `GET /v1/domains` one page of 100 at a time. The cursor is the last domain of the page before, sent as the `marker`. A domain that left the account, such as a cancelled one or one transferred out, is not listed.
+- Domain name suggestions (`IRegistrarSuggestionsPlugin`, capability `registrarSuggestions`), read with `GET /v1/domains/suggest`. The names come back in lower case, none twice, with anything that is not a domain name dropped and no more than the limit the host asked for. No premium price is claimed, and the host checks the availability itself.
+- Each of the four contact roles of a registration, a transfer and a change of contacts can carry its own contact. A role the host has no contact for gets the registrant. A change of contacts is `AlreadyApplied` only when GoDaddy shows all four contacts and each equals the wanted one.
+- The transfer period: the years the host asks for, 1 to 10, are sent as the `period` of the transfer.
+
+### Changed
+
+- The consent of a registration or a transfer records the address and the moment of the buyer's acceptance that the host passes with the order. An address that is not a full IPv4 or IPv6 address is refused as `Other` and nothing is sent, and it is never replaced by the saved one. The saved `client_ip` is kept only as a transitional fallback for a host that sends no agreement, and it goes, with its setting, when every supported host sends it. The help text of the setting says so. The rule for what a consent address is now lives in one place.
+- An order or a change that carries attributes of the registry (extended attributes) is refused as `TldNotSupported` instead of being sent without them, because the plugin has no confirmed way to send them.
+- The connection test reads a page of the list of domains, so an answer that is not a list of domains counts as a GoDaddy that cannot be read.
+- `minHostVersion` is 0.8.0, the first host that passes the agreement, the role contacts and the new optional interfaces.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed

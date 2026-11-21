@@ -17,6 +17,9 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 /// <param name="Registrant">
 /// The registrant contact, or null when GoDaddy shows none. Personal data: printed masked.
 /// </param>
+/// <param name="Admin">The administrative contact, or null when none is shown. Personal data: printed masked.</param>
+/// <param name="Technical">The technical contact, or null when none is shown. Personal data: printed masked.</param>
+/// <param name="Billing">The billing contact, or null when none is shown. Personal data: printed masked.</param>
 internal sealed record GoDaddyDomainInfo(
     GoDaddyDomainName Name,
     GoDaddyDomainStatus Status,
@@ -26,7 +29,10 @@ internal sealed record GoDaddyDomainInfo(
     bool Locked,
     IReadOnlyList<string> Nameservers,
     string? AuthCode,
-    RegistrarContact? Registrant)
+    RegistrarContact? Registrant,
+    RegistrarContact? Admin,
+    RegistrarContact? Technical,
+    RegistrarContact? Billing)
 {
     /// <summary>Prints the record without its authorization code, so the generated ToString never reveals it.</summary>
     /// <param name="builder">The builder the generated ToString is assembling.</param>
@@ -42,6 +48,9 @@ internal sealed record GoDaddyDomainInfo(
         builder.Append(", Nameservers = ").Append(Nameservers.Count);
         builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : SecretMask.Text);
         builder.Append(", Registrant = ").Append(Registrant);
+        builder.Append(", Admin = ").Append(Admin);
+        builder.Append(", Technical = ").Append(Technical);
+        builder.Append(", Billing = ").Append(Billing);
         return true;
     }
 }

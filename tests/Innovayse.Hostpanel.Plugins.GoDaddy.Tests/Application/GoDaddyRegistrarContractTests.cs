@@ -175,6 +175,18 @@ public sealed class GoDaddyRegistrarContractTests
         await RegistrarContract.AssertReadsAnswerValuesAsync(harness.Plugin, harness.ContextOf(Name));
     }
 
+    /// <summary>
+    /// Every optional read the plugin implements, the list of the domains and the suggestions, answers a value.
+    /// </summary>
+    [Fact]
+    public async Task TheOptionalReads_OfAHeldDomain_AnswerValues()
+    {
+        var harness = new GoDaddyHarness();
+        harness.Hold(Name);
+
+        await RegistrarContract.AssertOptionalReadsAnswerValuesAsync(harness.Plugin, harness.ContextOf(Name));
+    }
+
     /// <summary>Every operation answers not found, or not supported, for a domain the account does not hold.</summary>
     [Fact]
     public async Task EveryOperation_OnAnUnknownDomain_IsNotFoundOrNotSupported()

@@ -17,7 +17,7 @@ public sealed class GoDaddyApiClientFailureTests
     /// <returns>The purchase.</returns>
     private static GoDaddyPurchase Purchase(ClientRig rig)
     {
-        return new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Host(), Consent);
+        return new GoDaddyPurchase(rig.Domain, 1, false, false, [], FakeContacts.Roles(), Consent);
     }
 
     /// <summary>
@@ -190,7 +190,7 @@ public sealed class GoDaddyApiClientFailureTests
     public async Task TransferInAsync_Conflict_IsAStateConflict()
     {
         var rig = ClientRig.Answering(HttpStatusCode.Conflict, "{\"code\":\"SOMETHING_ELSE\"}");
-        var transfer = new GoDaddyTransfer(rig.Domain, "AUTH-1", false, FakeContacts.Host(), Consent);
+        var transfer = new GoDaddyTransfer(rig.Domain, "AUTH-1", 1, false, FakeContacts.Roles(), Consent);
 
         var reply = await rig.Client.TransferInAsync(rig.Connection, transfer, CancellationToken.None);
 
@@ -208,7 +208,7 @@ public sealed class GoDaddyApiClientFailureTests
             HttpStatusCode.UnprocessableEntity,
             "{\"code\":\"INVALID_BODY\",\"fields\":"
             + "[{\"code\":\"INVALID\",\"path\":\"authCode\",\"message\":\"AUTH-SECRET-1 is wrong\"}]}");
-        var transfer = new GoDaddyTransfer(rig.Domain, "AUTH-SECRET-1", false, FakeContacts.Host(), Consent);
+        var transfer = new GoDaddyTransfer(rig.Domain, "AUTH-SECRET-1", 1, false, FakeContacts.Roles(), Consent);
 
         var reply = await rig.Client.TransferInAsync(rig.Connection, transfer, CancellationToken.None);
 
@@ -240,7 +240,7 @@ public sealed class GoDaddyApiClientFailureTests
         var contactReply = await contact.Client.ChangeContactsAsync(
             contact.Connection,
             contact.Domain,
-            FakeContacts.Host(),
+            FakeContacts.Roles(),
             CancellationToken.None);
 
         Assert.Equal(GoDaddyFailure.InvalidRequest, serversReply.Failure);

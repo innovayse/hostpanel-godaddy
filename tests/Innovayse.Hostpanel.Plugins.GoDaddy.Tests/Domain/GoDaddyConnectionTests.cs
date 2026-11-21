@@ -110,18 +110,14 @@ public sealed class GoDaddyConnectionTests
         Assert.Null(GoDaddyConnection.TryCreate(Raw(key: new string('k', 129))));
     }
 
-    /// <summary>The consent address is kept only when it is a full IPv4 or IPv6 address.</summary>
+    /// <summary>
+    /// The saved consent address goes through the one rule for such an address: a full one is kept, a short one is not.
+    /// </summary>
     /// <param name="clientIp">The saved text.</param>
     /// <param name="expected">The address that is kept, or null.</param>
     [Theory]
-    [InlineData("203.0.113.10", "203.0.113.10")]
     [InlineData(" 203.0.113.10 ", "203.0.113.10")]
-    [InlineData("2001:db8::1", "2001:db8::1")]
-    [InlineData("1", null)]
     [InlineData("1.2.3", null)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    [InlineData("not an address", null)]
     public void TryCreate_ConsentAddress_IsKeptOnlyWhenComplete(string? clientIp, string? expected)
     {
         var connection = GoDaddyConnection.TryCreate(Raw(clientIp: clientIp));

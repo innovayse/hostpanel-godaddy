@@ -7,7 +7,9 @@ A domain registrar plugin for [Hostpanel](https://github.com/innovayse/hostpanel
 the GoDaddy Domains API. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
-- Plugin id: `godaddy`, type `Registrar`, capability `registrarOperations`, manifest version 2.
+- Plugin id: `godaddy`, type `Registrar`, capabilities `registrarOperations`, `registrarDomainList` and
+  `registrarSuggestions`, manifest version 2. It needs a host from 0.8.0, the first that passes the agreement, the role contacts and
+  the new optional interfaces.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
@@ -22,14 +24,18 @@ first call and on every repeat.
   GoDaddy says so and says the answer is definitive.
 - **Register** (`GET /v1/domains/{domain}`, `GET /v1/domains/agreements`, `POST /v1/domains/purchase`): The account is
   read first: a domain it holds is answered `AlreadyApplied` with its reference and nothing is bought. The consent
-  carries the agreements listed for the top level domain, the consent address and the time of the plugin's clock. The
-  one contact is sent in all four roles, and it must have a street, a city, a state, a postal code and a two letter
-  country (the documented address requires them), or it is refused as `ContactInvalid` before anything is sent. The
+  carries the agreements listed for the top level domain, and the address and the time of the buyer's acceptance that
+  the host passes (see "The consent address" below). Each of the four roles gets its own contact when the host passes
+  one and the registrant otherwise. Every contact must have a street, a city, a state, a postal code and a two letter
+  country (the documented address requires them), or it is refused as `ContactInvalid` before anything is sent. A
+  registration that carries attributes of the registry (extended attributes) is refused as `TldNotSupported`, because
+  the plugin has no confirmed way to send them and would otherwise buy the domain without them. The
   `privacy` flag of the body carries the wish for WHOIS privacy. A 409 is read as a taken name, `DomainUnavailable`,
   which is an assumption (see below).
 - **Transfer in** (the same reads, then `POST /v1/domains/{domain}/transfer`): A domain the account already holds, under
-  way or complete, is `AlreadyApplied`. The period is one year, because the contract carries none. A domain that is not
-  open for a transfer (GoDaddy answers 409) is `TransferNotAllowed`.
+  way or complete, is `AlreadyApplied`. The period is the years the host asks for, 1 to 10 (GoDaddy takes no
+  more than 10 years in total, counting the current registration). Contacts and extended attributes are handled as in
+  a registration. A domain that is not open for a transfer (GoDaddy answers 409) is `TransferNotAllowed`.
 - **Renew** (`GET /v1/domains/{domain}`, `POST /v1/domains/{domain}/renew`): Idempotent through `CurrentExpiresAt`: when
   the expiry GoDaddy shows is already at or past that date plus the years, the answer is `AlreadyApplied` and nothing is
   sent. The answer of GoDaddy carries no expiry, so the order has none; `CheckDomainActive` reads it.
@@ -43,17 +49,26 @@ first call and on every repeat.
 - **WHOIS privacy** (`GET /v1/domains/{domain}`): A domain already in the wanted state is `AlreadyApplied`; a change is
   `NotSupported` (see below). Privacy is bought with the registration or the transfer, through the `privacy` flag of
   their bodies.
-- **Read and replace the contact** (`GET /v1/domains/{domain}`, `PATCH /v1/domains/{domain}/contacts`): The host holds
-  one contact and every role gets it. The same contact as the registrant is `AlreadyApplied`.
+- **Read and replace the contact** (`GET /v1/domains/{domain}`, `PATCH /v1/domains/{domain}/contacts`): The registrant
+  is read back. A change sends the four contacts together, a role the host has no contact for getting the
+  registrant. It is `AlreadyApplied` only when GoDaddy shows all four contacts and each equals the wanted one. A
+  change that carries extended attributes is refused as `TldNotSupported`.
+- **List the domains of the account** (`GET /v1/domains?limit=100&marker=`): One page per call. The cursor is the last
+  domain of the page before, sent as the `marker`; a page shorter than the limit is the last. A domain that left the
+  account (a cancelled one, one transferred out) is not listed, so the host does not import it. A cursor that is not a
+  domain name is refused and never sent.
+- **Suggest names** (`GET /v1/domains/suggest?query=&tlds=&limit=`): The names GoDaddy proposes, in lower case, none
+  twice, a name that is not a domain name dropped and no more than the limit answered. A suggestion is not a promise
+  that the name is free, so the host checks the availability itself, and no premium price is claimed.
 - **DNS records** (`GET /v1/domains/{domain}/records`, `GET`, `PUT` and `DELETE` on
   `/v1/domains/{domain}/records/{type}/{name}`, `PATCH /v1/domains/{domain}/records`): See below.
 - **Test the connection** (`GET /v1/domains?limit=1`): Never throws for a GoDaddy that cannot be reached; a rejected key
   pair is `AuthenticationFailed`. It records no agreement, so it needs no `client_ip`. No version or count is made up.
 - **Status** (`GET /v1/domains?limit=1`): The optional `IPluginStatus`, shown on the Integrations page. It reads the saved
   settings and runs the connection test with them. Healthy for a production account that works, degraded for a working
-  account with no usable consent address (every registration and transfer would be refused, and the sentence says so,
-  because the contract has no refusal reason for a configuration fault) or for the OTE test environment, unavailable for
-  missing settings, a refused key pair or a GoDaddy that does not answer. The sentence for a refused key pair names the
+  account with no usable consent address (every registration and transfer without the address of the buyer would be
+  refused, and the sentence says so, because the contract has no refusal reason for a configuration fault) or for
+  the OTE test environment, unavailable for missing settings, a refused key pair or a GoDaddy that does not answer. The sentence for a refused key pair names the
   account size limit below as the other cause.
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
@@ -128,10 +143,18 @@ The plugin offers an operation only when GoDaddy's Domains API has it. These ans
   registration or the transfer.
 - The price list of the top level domains. The list of top level domains (`GET /v1/domains/tlds`) holds only names and
   types, and the price calls are made for one domain at a time.
+- Child nameserver hosts, DNSSEC records and the restore of a domain from redemption (the optional interfaces
+  `IRegistrarChildNameserversPlugin`, `IRegistrarDnssecPlugin` and `IRegistrarRestorePlugin`). They are Domains v2 calls
+  for one customer: the v2 file declares bearer authentication only, and the calls need the customer id of the account,
+  which the connection the host passes does not carry. They wait for the move to a bearer token described below.
+- The balance of the account. GoDaddy charges the payment method of the account and has no prepaid balance to read.
 - The optional interfaces for e-mail forwarding, the DNS management switch and the WHOIS lookup are not implemented and
   the manifest does not declare their capabilities.
 
 Premium domains are not sold: the plugin sends no price consent, so GoDaddy refuses them and the refusal is passed on.
+The registry attributes some top level domains ask for (extended attributes) are not sent either: an order that carries
+them is refused as `TldNotSupported`, because the plugin has no confirmed way to carry them. The purchase schema call
+`GET /v1/domains/purchase/schema/{tld}` exists and is the place to start when that is added.
 
 ## How a repeat stays safe
 
@@ -160,10 +183,23 @@ The host builds the `RegistrarConnection` from the saved settings by the `connec
 - `api_username` (role `accountName`) sets the connection member `AccountName`: The key of the GoDaddy API key pair. Stored encrypted.
 - `api_key` (role `apiKey`) sets the connection member `ApiKey`: The secret of the same pair. Stored encrypted.
 - `client_ip` (role `clientIp`) sets the connection member `ClientIp`: The address recorded with the agreements as the address of the
-  person who accepted them. A registration and a transfer are refused as `Other` without it, and nothing is sent: the
-  contract has no reason for a configuration fault, so the status on the Integrations page names it with a sentence of
-  its own. The connection test does not need it.
+  person who accepted them. It is only a fallback (see below). A registration and a
+  transfer that come without the address of the buyer are refused as `Other` when it is missing, and nothing is sent:
+  the contract has no reason for a configuration fault, so the status on the Integrations page names it with a sentence
+  of its own. The connection test does not need it.
 - `test_mode` (role `testMode`) sets the connection member `TestMode`: Use the OTE test environment.
+
+### The consent address
+
+GoDaddy records who accepted the agreements with every registration and transfer. The host passes the address of the
+buyer and the moment of the acceptance with the order, and the plugin records exactly those. An address of the buyer
+that is not a full IPv4 or IPv6 address is refused as `Other` and nothing is sent; it is never replaced by the saved
+one.
+
+The saved `client_ip` is a transitional fallback. While a host sends no agreement, the plugin records the saved address
+and the time of its own clock, as before, so it keeps selling on such a host. When every supported host sends the
+agreement, the fallback and the `client_ip` setting go (a setting removal, not a rename), and so does the sentence about
+a missing address on the Integrations page. Until then the status keeps that sentence.
 
 ### Access to the Domains API for small accounts
 
@@ -237,7 +273,19 @@ These are the points that are still unverified; check them on the OTE environmen
   `orderId` when they take the order.
 - The contact phone is accepted in the form the host gives it (`+1.5550100`), and the country as an ISO 3166 alpha-2
   code.
+- The list of the domains of the account (`GET /v1/domains`) writes an internationalized name in punycode (`xn--`),
+  which the plugin lists as it is; a Unicode name is converted to punycode, so the name and the cursor are always the
+  ASCII form. A row that holds no domain name at all makes the page throw instead of being left out, because a listing
+  must hold every domain exactly once.
 - The consent address in `agreedBy` may be an IPv4 or an IPv6 address.
+- `GET /v1/domains` takes the last domain of the page before as the `marker` and does not list it again, so following
+  it lists every domain once. The list is read with a limit of 100, and it answers every status, which the plugin
+  filters itself.
+- `GET /v1/domains/suggest` takes the top level domains as one comma separated `tlds` value, as the published file
+  declares it (a form style query value that is not exploded), and answers a list of objects with a `domain` member.
+- A transfer in takes a `period` of 1 to 10 years, no more than 10 in total with the current registration, as the
+  published file says. The plugin checks only 1 to 10 and GoDaddy refuses a total above 10.
+- The domain detail carries `contactAdmin`, `contactBilling` and `contactTech` next to `contactRegistrant`.
 
 ## Development
 

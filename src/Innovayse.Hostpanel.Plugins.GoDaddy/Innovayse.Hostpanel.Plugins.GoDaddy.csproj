@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.GoDaddy</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.GoDaddy</RootNamespace>
-    <Version>1.2.0</Version>
-    <Description>GoDaddy domain registrar plugin for Hostpanel: availability, registration, transfer, renewal, nameservers, DNS records and domain settings.</Description>
+    <Version>1.3.0</Version>
+    <Description>GoDaddy domain registrar plugin for Hostpanel: availability, registration, transfer, renewal, nameservers, DNS records, domain settings, the list of the domains of the account and name suggestions.</Description>
   </PropertyGroup>
 
   <ItemGroup>

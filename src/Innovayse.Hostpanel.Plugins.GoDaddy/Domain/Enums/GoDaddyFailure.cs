@@ -24,6 +24,14 @@ internal enum GoDaddyFailure
     /// <summary>The state of the domain does not allow the operation, such as a transfer it is not open for.</summary>
     StateConflict = 7,
 
-    /// <summary>The account saved no usable consent address, which every purchase needs. Nothing was sent.</summary>
+    /// <summary>
+    /// The host passed no address of the buyer and the account saved no usable consent address, which every purchase
+    /// needs. Nothing was sent.
+    /// </summary>
     ConsentAddressMissing = 8,
+
+    /// <summary>
+    /// The address the host passed as the one that accepted the agreements is not a full IP address. Nothing was sent.
+    /// </summary>
+    ConsentAddressInvalid = 9,
 }

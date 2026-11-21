@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
@@ -14,9 +12,6 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 /// <param name="BaseUri">The address of the API of the environment the test mode asked for, with an empty path.</param>
 internal sealed record GoDaddyConnection(string Key, string Secret, string? ConsentAddress, Uri BaseUri)
 {
-    /// <summary>The number of dots in a dotted IPv4 address.</summary>
-    private const int Ipv4Dots = 3;
-
     /// <summary>
     /// Builds the connection from what the host saved. A connection that cannot be used is refused here, so no call is
     /// sent with half an account, with a header that could carry more than the credentials, or to the wrong
@@ -42,7 +37,7 @@ internal sealed record GoDaddyConnection(string Key, string Secret, string? Cons
         var baseUri = ResolveBase(connection.ApiUrl, environment);
         return baseUri is null
             ? null
-            : new GoDaddyConnection(key, secret, ParseAddress(connection.ClientIp), baseUri);
+            : new GoDaddyConnection(key, secret, GoDaddyConsentAddress.TryParse(connection.ClientIp), baseUri);
     }
 
     /// <summary>Tells whether a text can be a key or a secret.</summary>
@@ -79,24 +74,6 @@ internal sealed record GoDaddyConnection(string Key, string Secret, string? Cons
             && saved.Fragment.Length == 0
             && string.Equals(saved.Host, host, StringComparison.OrdinalIgnoreCase);
         return accepted ? expected : null;
-    }
-
-    /// <summary>Reads the consent address.</summary>
-    /// <param name="text">The saved text.</param>
-    /// <returns>
-    /// The address in its canonical form, or null when it is empty or not a full IPv4 or IPv6 address.
-    /// </returns>
-    private static string? ParseAddress(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text) || !IPAddress.TryParse(text.Trim(), out var address))
-        {
-            return null;
-        }
-
-        // IPAddress accepts short forms such as "1" or "1.2.3"; the consent record needs a full address.
-        var complete = address.AddressFamily == AddressFamily.InterNetworkV6
-            || text.Count(character => character == '.') == Ipv4Dots;
-        return complete ? address.ToString() : null;
     }
 
     /// <summary>Prints the record without its secret members, so the generated ToString never reveals them.</summary>

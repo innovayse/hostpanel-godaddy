@@ -22,10 +22,11 @@ internal static class GoDaddyStatusReports
         "Connected to the GoDaddy OTE test environment, where no real domain is registered. "
         + "Switch test mode off to sell domains.";
 
-    /// <summary>Says the key pair works and every purchase will still be refused.</summary>
+    /// <summary>Says the key pair works and a purchase without the address of the buyer is refused.</summary>
     public const string ConsentAddressMissing =
         "Connected, but no consent IP address is saved, or it is not a full IPv4 or IPv6 address, "
-        + "so every registration and transfer is refused until one is saved.";
+        + "so every registration and transfer that comes without the address of the buyer is refused "
+        + "until one is saved.";
 
     /// <summary>Says the key or the secret is missing or unusable, or the saved address is not the API's.</summary>
     public const string NotConfigured = "The API key or the API secret is not saved, or it is not usable.";

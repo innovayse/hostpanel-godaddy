@@ -15,15 +15,18 @@ internal static class GoDaddyQueryKeys
     /// <summary>Whether an availability check is for a transfer, or an agreement list is for one.</summary>
     public const string ForTransfer = "forTransfer";
 
-    /// <summary>The top level domains an agreement list is about.</summary>
+    /// <summary>The top level domains an agreement list or a suggestion list is about.</summary>
     public const string Tlds = "tlds";
 
     /// <summary>Whether an agreement list includes the WHOIS privacy agreement.</summary>
     public const string Privacy = "privacy";
 
-    /// <summary>How many domains a list returns.</summary>
+    /// <summary>How many domains or suggestions a list returns.</summary>
     public const string Limit = "limit";
 
-    /// <summary>The number of domains asked for when the list only proves the key pair works.</summary>
-    public const string LimitOne = "1";
+    /// <summary>The domain after which a list continues: the last one of the page before.</summary>
+    public const string Marker = "marker";
+
+    /// <summary>The word or name a suggestion list is about.</summary>
+    public const string Query = "query";
 }

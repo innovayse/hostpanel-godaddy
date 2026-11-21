@@ -130,14 +130,17 @@ public sealed class GoDaddySecretHandlingTests
         Assert.DoesNotContain(EppCode, thrown.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>The records the plugin builds print without a secret, a code or a detail of a contact.</summary>
+    /// <summary>
+    /// The records the plugin builds print without a secret, a code, the address of the buyer or a detail of a contact.
+    /// </summary>
     [Fact]
     public void ToString_RecordsThatHoldSecrets_HideSecretsAndPersonalData()
     {
         var contact = FakeContacts.Host();
         var consent = new GoDaddyConsent(GoDaddyHarness.Now, "203.0.113.10", ["DNRA"]);
+        var witness = new GoDaddyConsentWitness(GoDaddyHarness.Now, "203.0.113.10");
         var domain = GoDaddyDomainName.TryParse(Name) ?? throw new InvalidOperationException("Not a domain name.");
-        var transfer = new GoDaddyTransfer(domain, EppCode, false, contact, consent);
+        var transfer = new GoDaddyTransfer(domain, EppCode, 1, false, FakeContacts.Roles(contact), consent);
         var info = new GoDaddyDomainInfo(
             domain,
             GoDaddyDomainStatus.Active,
@@ -147,6 +150,9 @@ public sealed class GoDaddySecretHandlingTests
             true,
             [],
             EppCode,
+            contact,
+            contact,
+            contact,
             contact);
         var wire = GoDaddyContactMapper.ToWire(contact);
         var call = new GoDaddyCall(
@@ -157,11 +163,16 @@ public sealed class GoDaddySecretHandlingTests
         var reply = new GoDaddyHttpReply(HttpStatusCode.OK, contact.Email + EppCode);
         var consentWire = new GoDaddyConsentWire("t", "a", []);
         var transferWire = new GoDaddyTransferWire(EppCode, consentWire, wire, wire, wire, wire, 1, false, false);
-        var domainWire = new GoDaddyDomainWire("ACTIVE", null, null, null, null, null, EppCode, wire);
+        var domainWire = new GoDaddyDomainWire("ACTIVE", null, null, null, null, null, EppCode, wire, wire, wire, wire);
 
-        foreach (var printed in new object[] { transfer, info, wire, call, reply, transferWire, domainWire })
+        foreach (var printed in new object[]
         {
-            RegistrarContract.AssertHidesSecrets(printed, [EppCode, .. PersonalData, "Jane", "Doe"]);
+            transfer, info, wire, call, reply, transferWire, domainWire, consent, witness,
+        })
+        {
+            RegistrarContract.AssertHidesSecrets(
+                printed,
+                [EppCode, .. PersonalData, "Jane", "Doe", "203.0.113.10"]);
         }
     }
 

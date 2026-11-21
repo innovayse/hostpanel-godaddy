@@ -1,5 +1,3 @@
-using Hostpanel.Sdk.Plugins.Registrar;
-
 namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 
 /// <summary>A registration, ready to be sent.</summary>
@@ -8,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Domain;
 /// <param name="Privacy">Whether WHOIS privacy is bought with the domain.</param>
 /// <param name="AutoRenew">Whether GoDaddy renews the domain by itself.</param>
 /// <param name="Nameservers">The nameservers, or an empty list to keep GoDaddy's own.</param>
-/// <param name="Contact">The contact used for every role. Personal data: it goes into the request body only.</param>
+/// <param name="Contacts">The contact of every role. Personal data: it goes into the request body only.</param>
 /// <param name="Consent">The accepted agreements.</param>
 internal sealed record GoDaddyPurchase(
     GoDaddyDomainName Domain,
@@ -16,5 +14,5 @@ internal sealed record GoDaddyPurchase(
     bool Privacy,
     bool AutoRenew,
     IReadOnlyList<string> Nameservers,
-    RegistrarContact Contact,
+    GoDaddyRoleContacts Contacts,
     GoDaddyConsent Consent);
