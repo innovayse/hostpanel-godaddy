@@ -24,6 +24,12 @@ public sealed partial class PluginListingTests
     /// <summary>The largest side of a screenshot the marketplace accepts, in pixels.</summary>
     private const int MaxSidePixels = 8000;
 
+    /// <summary>The smallest side of the plugin icon, in pixels.</summary>
+    private const int MinIconSidePixels = 32;
+
+    /// <summary>The largest plugin icon the marketplace accepts, in bytes (256 KiB).</summary>
+    private const int MaxIconBytes = 256 * 1024;
+
     /// <summary>The width every picture in the package is drawn at, in pixels.</summary>
     private const int ExpectedWidth = 1600;
 
@@ -145,31 +151,34 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The icon the manifest names exists, is an SVG and carries a role and a title the host can show.
+    /// The icon the manifest names is GoDaddy's official app icon: a PNG file that is square, at least 32 pixels a side
+    /// and small enough for the marketplace, so it stays readable at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Icon_ExistsAsATitledSvg()
+    public void Icon_IsTheOfficialSquareAppIconAsAPng()
     {
-        var text = RepositoryFiles.ReadText(RepositoryFiles.ProjectFolder + "/assets/icon.svg");
+        using var manifest = RepositoryFiles.ReadManifest();
+        var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        Assert.Contains("<svg", text, StringComparison.Ordinal);
-        Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);
-        Assert.Contains("<title>GoDaddy</title>", text, StringComparison.Ordinal);
+        Assert.Equal("assets/icon.png", icon);
+        var bytes = File.ReadAllBytes(RepositoryFiles.PathOf(RepositoryFiles.ProjectFolder + "/" + icon));
+        var size = RepositoryFiles.ReadPngSize(bytes);
+        Assert.NotNull(size);
+        Assert.Equal(size.Value.Width, size.Value.Height);
+        Assert.InRange(size.Value.Width, MinIconSidePixels, MaxSidePixels);
+        Assert.True(bytes.Length <= MaxIconBytes, "The icon must be at most 256 KiB.");
     }
 
     /// <summary>
-    /// The icon and the logo kept in the design folder are the official logo complete: two shapes, no more.
+    /// The logo kept in the design folder for the cover and the screenshots is the official logo complete: two shapes,
+    /// no more.
     /// </summary>
     [Fact]
-    public void Logos_AreTheOfficialLogoComplete()
+    public void Logo_IsTheOfficialLogoComplete()
     {
-        var icon = RepositoryFiles.ReadText(RepositoryFiles.ProjectFolder + "/assets/icon.svg");
         var logo = RepositoryFiles.ReadText("design/godaddy-logo.svg");
 
-        Assert.Equal(2, Regex.Matches(icon, "<path ").Count);
         Assert.Equal(2, Regex.Matches(logo, "<path ").Count);
-        Assert.DoesNotContain("<image", icon, StringComparison.Ordinal);
-        Assert.Contains("viewBox=\"0 0 1184.2663 297.4975\"", icon, StringComparison.Ordinal);
         Assert.Contains("viewBox=\"0 0 1184.2663 297.4975\"", logo, StringComparison.Ordinal);
     }
 

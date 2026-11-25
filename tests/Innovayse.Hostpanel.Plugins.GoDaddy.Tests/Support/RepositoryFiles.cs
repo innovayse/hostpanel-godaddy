@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 
@@ -5,8 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.GoDaddy.Tests.Support;
 
 /// <summary>
 /// The one helper that finds the repository and reads what ships from it: the manifest as written, any file by its path
-/// below the root, and the size inside the header of a WebP image. Every test that needs a file of the repository goes
-/// through here, so none of them walks up the folders itself.
+/// below the root, and the size inside the header of a WebP or a PNG image. Every test that needs a file of the
+/// repository goes through here, so none of them walks up the folders itself.
 /// </summary>
 internal static class RepositoryFiles
 {
@@ -15,6 +16,15 @@ internal static class RepositoryFiles
 
     /// <summary>The number of bytes a WebP file needs before its size can be read.</summary>
     private const int MinimumWebpBytes = 30;
+
+    /// <summary>The eight bytes every PNG file starts with.</summary>
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>
+    /// The shortest PNG header the size can be read from, in bytes: the signature, the length and name of the first
+    /// chunk, the width and the height.
+    /// </summary>
+    private const int MinimumPngBytes = 24;
 
     /// <summary>
     /// Finds the repository root: the nearest folder above the test output that holds a solution file.
@@ -84,5 +94,22 @@ internal static class RepositoryFiles
             default:
                 return null;
         }
+    }
+
+    /// <summary>Reads the pixel size of a PNG image from its header.</summary>
+    /// <param name="bytes">The file content.</param>
+    /// <returns>The width and height, or null when the content is not a PNG image.</returns>
+    public static (int Width, int Height)? ReadPngSize(byte[] bytes)
+    {
+        if (bytes.Length < MinimumPngBytes
+            || !bytes.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature)
+            || Encoding.ASCII.GetString(bytes, 12, 4) != "IHDR")
+        {
+            return null;
+        }
+
+        var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16));
+        var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20));
+        return (width, height);
     }
 }
