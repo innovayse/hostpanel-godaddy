@@ -328,13 +328,12 @@ When a word or the count differs from the tables, change these together:
 
 ## Brand assets
 
-The GoDaddy name and logo belong to their owner and are used here only to identify the integration. The logo comes from
+The GoDaddy name and logo belong to their owner and are used here only to identify the integration. The wide logo comes from
 the GoDaddy Inc. newsroom, media resources page (https://aboutus.godaddy.net/newsroom/media-resources/default.aspx, "Our
 Logo"):
 
-- `src/Innovayse.Hostpanel.Plugins.GoDaddy/assets/icon.svg` is the dark logo file `GD_LOCKUP_RGB_BW.svg`
-  (https://s23.q4cdn.com/406380394/files/images/media_resources/2022/GD_LOCKUP_RGB_BW.svg), complete, with its shapes,
-  style and view box unchanged. Only `role="img"` and a `<title>` were added.
+- `src/Innovayse.Hostpanel.Plugins.GoDaddy/assets/icon.png` is the square app icon that the GoDaddy website serves,
+  unchanged. The listing shows it small and on dark backgrounds, where the wide logo below is not readable.
 - `design/godaddy-logo.svg` is the light logo file for dark backgrounds, `GD_LOCKUP_RGB_BW_DARK_BG.svg`
   (https://s23.q4cdn.com/406380394/files/images/media_resources/2022/GD_LOCKUP_RGB_BW_DARK_BG.svg), unchanged apart from
   the same role and title.

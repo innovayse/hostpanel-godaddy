@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/godaddy/
           cp CHANGELOG.md dist/godaddy/
           mkdir -p dist/godaddy/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/godaddy/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/godaddy/assets/
           mkdir -p dist/godaddy/screenshots
           cp screenshots/*.webp dist/godaddy/screenshots/
           count=$(find dist/godaddy -type f | wc -l)
