@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The operator documentation now states why the TLD price list, the WHOIS lookup and e-mail forwarding are not offered, with the GoDaddy Domains API evidence for each.
+
 ## [1.3.2] - 2026-11-25
 
 ### Fixed
