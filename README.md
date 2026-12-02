@@ -141,15 +141,28 @@ The plugin offers an operation only when GoDaddy's Domains API has it. These ans
   all, and the Domains v2 call needs the customer id of the account, which the connection the host passes does not
   carry. A domain already in the wanted state is still answered `AlreadyApplied`; privacy is bought with the
   registration or the transfer.
-- The price list of the top level domains. The list of top level domains (`GET /v1/domains/tlds`) holds only names and
-  types, and the price calls are made for one domain at a time.
+- The price list of the top level domains (`GetTldPricingAsync`). The list of top level domains
+  (`GET /v1/domains/tlds`) holds only names and types. Prices come only from the availability check of one domain name
+  (`GET /v1/domains/available`, v3 `GET /v3/domains/check-availability`), which prices the registration alone, with no
+  transfer or renewal price, and the pricing context the host passes names no top level domain. A list built from
+  hundreds of availability calls would be slow, would spend the rate limit of the key and would have no transfer or
+  renewal prices, so the plugin answers `NotSupported` and the host keeps the prices it holds.
+- The WHOIS lookup (`IRegistrarWhoisPlugin`). None of the Domains v1, v2 or v3 references on developer.godaddy.com
+  (https://developer.godaddy.com/en/docs/api-users/domains/manage) has a WHOIS or RDAP query path. The contacts of a
+  domain the account holds are read through `GET /v1/domains/{domain}/contacts`, but that is the registrant data of the
+  account, not the public WHOIS record, and it cannot look up a name the account does not hold, which the interface
+  requires.
+- E-mail forwarding (`IRegistrarEmailForwardingPlugin`). The only forwarding GoDaddy's Domains API has is domain
+  forwarding, an HTTP redirect rule (v2, masked or unmasked, 301 or 302). It redirects a web address and does not
+  forward mail, so it cannot carry the rule of a mailbox. GoDaddy's mail forwarding belongs to its e-mail products,
+  which the Domains API does not reach.
 - Child nameserver hosts, DNSSEC records and the restore of a domain from redemption (the optional interfaces
   `IRegistrarChildNameserversPlugin`, `IRegistrarDnssecPlugin` and `IRegistrarRestorePlugin`). They are Domains v2 calls
   for one customer: the v2 file declares bearer authentication only, and the calls need the customer id of the account,
   which the connection the host passes does not carry. They wait for the move to a bearer token described below.
 - The balance of the account. GoDaddy charges the payment method of the account and has no prepaid balance to read.
-- The optional interfaces for e-mail forwarding, the DNS management switch and the WHOIS lookup are not implemented and
-  the manifest does not declare their capabilities.
+- The DNS management switch (`IRegistrarDnsManagementPlugin`) is not implemented. The WHOIS lookup and e-mail
+  forwarding are not implemented either, for the reasons above. The manifest declares none of these capabilities.
 
 Premium domains are not sold: the plugin sends no price consent, so GoDaddy refuses them and the refusal is passed on.
 The registry attributes some top level domains ask for (extended attributes) are not sent either: an order that carries
