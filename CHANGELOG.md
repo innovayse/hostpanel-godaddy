@@ -6,8 +6,11 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Changed
 
+- Built on `Hostpanel.Sdk` 3.19.0; `minHostVersion` is 0.12.0, the first host release that ships it.
 - The operator documentation now states why the TLD price list, the WHOIS lookup and e-mail forwarding are not offered, with the GoDaddy Domains API evidence for each.
 
 ## [1.3.2] - 2026-11-25

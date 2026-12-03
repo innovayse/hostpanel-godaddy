@@ -97,12 +97,13 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The plugin uses members that arrived with the SDK 3.11.0 contract (the agreement, the role contacts, the list
-    /// and the suggestions), so it asks for a host that carries them.
+    /// and the suggestions) and is built on SDK 3.19.0, so it asks for host 0.12.0, the first release that ships it.
     /// </summary>
     [Fact]
     public void Manifest_AsksForAHostThatKnowsTheNewMembers()
     {
-        Assert.Equal("0.10.0", Load().MinHostVersion);
+        Assert.Equal("0.12.0", Load().MinHostVersion);
+        Assert.Equal("3.19.0", Load().SdkPackageVersion);
     }
 
     /// <summary>The entry point names the plugin class.</summary>
@@ -238,7 +239,7 @@ public sealed class PluginManifestTests
         var packages = RepositoryFiles.ReadText("Directory.Packages.props");
 
         Assert.Equal(3, reference.Version?.Major);
-        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.11.0]\" />";
+        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.19.0]\" />";
         Assert.Contains(pin, packages, StringComparison.Ordinal);
     }
 }
