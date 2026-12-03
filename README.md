@@ -8,9 +8,9 @@ the GoDaddy Domains API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `godaddy`, type `Registrar`, capabilities `registrarOperations`, `registrarDomainList` and
-  `registrarSuggestions`, manifest version 2. It needs a host from 0.10.0, the first one that ships the SDK this plugin is built on and the first that passes the agreement, the role contacts and
+  `registrarSuggestions`, manifest version 2. It needs a host from 0.12.0, the first one that ships the SDK this plugin is built on and the first that passes the agreement, the role contacts and
   the new optional interfaces.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -191,7 +191,7 @@ them is refused as `TldNotSupported`, because the plugin has no confirmed way to
 ## Credentials and environments
 
 The host builds the `RegistrarConnection` from the saved settings by the `connectionRole` each setting declares in
-`plugin.json` (SDK 3.11.0), whatever the setting is called:
+`plugin.json` (SDK 3.19.0), whatever the setting is called:
 
 - `api_username` (role `accountName`) sets the connection member `AccountName`: The key of the GoDaddy API key pair. Stored encrypted.
 - `api_key` (role `apiKey`) sets the connection member `ApiKey`: The secret of the same pair. Stored encrypted.
